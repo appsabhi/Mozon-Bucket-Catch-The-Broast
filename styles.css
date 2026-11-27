@@ -1,6 +1,11 @@
+/* Mosafin (assets/custom fonts): the site-wide font (--sans and --font-display) */
+@font-face { font-family: "Mosafin"; src: url("assets/custom%20fonts/mosafin-medium.otf") format("opentype"); font-weight: 400 500; font-style: normal; font-display: swap; }
+@font-face { font-family: "Mosafin"; src: url("assets/custom%20fonts/mosafin-semibold.otf") format("opentype"); font-weight: 600 700; font-style: normal; font-display: swap; }
+@font-face { font-family: "Mosafin"; src: url("assets/custom%20fonts/mosafin-black.otf") format("opentype"); font-weight: 800 900; font-style: normal; font-display: swap; }
+
 :root {
   /* ---- MOZON brand palette (exact values) ---- */
-  --mozon-red: #E4141B;          /* primary red: main background */
+  --mozon-red:#c8080e;          /* primary red: main background */
   --mozon-yellow: #F6ED08;       /* electric yellow: headings, titles, score highlights, buttons */
   --mozon-soft-white: #FFFDF5;   /* secondary text, supporting information, light cards */
   --mozon-ink: #2B1717;          /* deep warm black: contrast, used sparingly */
@@ -30,8 +35,8 @@
   --radius-lg: 20px;
   --radius-pill: 999px;
 
-  --sans: "Manrope", -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;  /* body */
-  --font-display: "Sora", "Manrope", -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif; /* headings */
+  --sans: "Mosafin", "Montserrat", "Manrope", -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;  /* body */
+  --font-display: "Mosafin", "Montserrat", "Manrope", -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif; /* headings */
   --font-family: var(--sans);
 }
 
@@ -363,12 +368,13 @@ body.state-playing .player-nav-link {
 
 @media (max-width: 600px) {
   .player-nav {
-    font-size: 11px;
+    font-size: clamp(11px, 3.1vw, 13px);
     gap: 6px;
   }
 
   .player-nav-identity {
-    padding: 4px 10px;
+    min-height: 26px;
+    padding: 0 3vw;
   }
 
   .player-nav-name {
@@ -376,17 +382,17 @@ body.state-playing .player-nav-link {
   }
 
   .player-nav-actions {
-    gap: 6px;
+    gap: 1.4vw;
   }
 
   .player-nav-link {
-    min-height: 30px;
-    padding: 5px 12px;
-    font-size: 11px;
+    min-height: 26px;
+    padding: 0 3vw;
+    font-size: clamp(11px, 3.1vw, 13px);
   }
 }
 
-@media (max-width: 360px) {
+@media (max-width: 340px) {
   .player-nav-label {
     display: none;
   }
@@ -635,6 +641,14 @@ body.state-results .white-container-wrap {
   }
 }
 
+@keyframes intro-mandi-fall-sm {
+  0% { transform: translate3d(-50%, -6px, 0) rotate(-24deg); opacity: 0; }
+  15% { opacity: 1; }
+  55% { transform: translate3d(-50%, 14px, 0) rotate(-6deg); opacity: 1; }
+  85% { transform: translate3d(-50%, 46px, 0) rotate(4deg); opacity: 1; }
+  100% { transform: translate3d(-50%, 56px, 0) rotate(6deg); opacity: 0; }
+}
+
 /* Stop decorative animation when game starts */
 body:not(.state-intro) .intro-falling-food-wrap {
   animation-play-state: paused;
@@ -798,13 +812,18 @@ body:not(.state-intro) .intro-falling-food-wrap {
 }
 
 .intro-piece--wing { width: 30%; left: -2%; top: 6%; --r: -14deg; animation-delay: -0.6s; }
-.intro-piece--piece { width: 28%; right: -2%; top: 0; --r: 12deg; animation-delay: -2.1s; }
 .intro-piece--lower-wing { width: 21%; left: 6%; bottom: 10%; --r: 10deg; animation-delay: -1.3s; }
 .intro-piece--thigh { width: 22%; right: 5%; bottom: 13%; --r: -8deg; animation-delay: -3s; }
 
 @keyframes intro-piece-float {
   0%, 100% { transform: translateY(0) rotate(var(--r, 0deg)); }
   50% { transform: translateY(-8px) rotate(calc(var(--r, 0deg) + 4deg)); }
+}
+
+/* Mobile-only elements (the reference mobile layout); desktop keeps its current composition */
+.intro-tagline,
+.intro-player-chip {
+  display: none;
 }
 
 /* Primary CTA: centred below the artwork; yellow capsule with red text comes from .btn-primary.
@@ -1528,7 +1547,7 @@ body.state-results .footer-note {
   min-height: 280px;
   height: 100%;
   margin-top: 6px;
-  background: linear-gradient(180deg, var(--surface) 0%, var(--surface) 86%, var(--mozon-ink-floor) 86%, var(--mozon-ink-floor) 100%);
+  background: var(--surface);
   border: 1px solid var(--line);
   border-radius: var(--radius-lg);
   overflow: hidden;
@@ -1540,6 +1559,18 @@ body.state-results .footer-note {
 
 .game-play-area:active {
   cursor: grabbing;
+}
+
+/* Mobile: during a round, no pull-to-refresh / rubber-band scrolling and no long-press callout or
+   tap flash can interrupt a continuous drag (touch-action: none on the arena already stops panning) */
+html.is-playing-round,
+body.state-playing {
+  overscroll-behavior: none;
+}
+
+.game-play-area {
+  -webkit-touch-callout: none;
+  -webkit-tap-highlight-color: transparent;
 }
 
 /* =========================================================================
@@ -1779,6 +1810,11 @@ body.state-results .footer-note {
   pointer-events: none;
   user-select: none;
   -webkit-user-drag: none;
+}
+
+/* Only the Golden Broast rotates its image separately (to keep its label level); plain pieces
+   rotate the whole box, so their image needs no compositor layer of its own (one layer per piece). */
+.falling-food-item.is-golden-mandi .food-img {
   will-change: transform;
 }
 
@@ -1811,11 +1847,7 @@ body.state-results .footer-note {
 }
 
 /* Missed piece: a quiet, short fade so the miss reads without distracting from play */
-.falling-food-item.is-missed {
-  opacity: 0.45;
-  filter: grayscale(0.5);
-  transition: opacity 0.35s ease, filter 0.35s ease;
-}
+/* (no greyed-out look: a missed piece keeps its normal colours while it falls out) */
 
 /* Catch zone: a thin electric-yellow guide across the bucket opening at the real catching height.
    It sits under the falling pieces and in front of the bucket's back wall, so it never covers the
@@ -2106,6 +2138,205 @@ body.state-results .footer-note {
   .hud-combo.is-bumped {
     animation: none !important;
   }
+}
+
+/* 100 PTS REACHED! milestone badge: premium gold-on-red card over the playfield.
+   pointer-events: none, so it never blocks the bucket or input; the round keeps running. */
+.milestone-popup {
+  --ms-gold-1: #FFF8C2;
+  --ms-gold-2: #F6ED08;
+  --ms-gold-3: #D9B300;
+  position: absolute;
+  top: 22%;
+  left: 50%;
+  z-index: 9;
+  display: grid;
+  place-items: center;
+  pointer-events: none;
+  transform: translate(-50%, 0);
+  opacity: 0;
+}
+.milestone-popup[hidden] { display: none; }
+.milestone-popup.is-showing { animation: ms-pop 2s cubic-bezier(0.2, 0.9, 0.25, 1) forwards; }
+
+/* Soft rotating gold halo behind the card */
+.milestone-glow {
+  position: absolute;
+  width: 190%;
+  aspect-ratio: 1;
+  border-radius: 50%;
+  background: conic-gradient(from 0deg, rgba(246, 237, 8, 0) 0deg, rgba(246, 237, 8, 0.28) 30deg, rgba(246, 237, 8, 0) 60deg,
+    rgba(246, 237, 8, 0) 120deg, rgba(246, 237, 8, 0.22) 150deg, rgba(246, 237, 8, 0) 180deg,
+    rgba(246, 237, 8, 0) 240deg, rgba(246, 237, 8, 0.28) 270deg, rgba(246, 237, 8, 0) 300deg);
+  -webkit-mask: radial-gradient(closest-side, #000 35%, transparent 100%);
+          mask: radial-gradient(closest-side, #000 35%, transparent 100%);
+  opacity: 0;
+}
+.milestone-popup.is-showing .milestone-glow { animation: ms-glow 2s ease-out forwards; }
+
+/* Card: deep red gradient face with a metallic gold gradient border */
+.milestone-card {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  padding: 10px 30px 13px;
+  border: 2px solid transparent;
+  border-radius: 22px;
+  background:
+    radial-gradient(120% 90% at 50% 0%, #E2161D 0%, #B30A10 55%, #7E0509 100%) padding-box,
+    linear-gradient(135deg, var(--ms-gold-1), var(--ms-gold-2) 30%, var(--ms-gold-3) 55%, var(--ms-gold-1) 80%, var(--ms-gold-2)) border-box;
+  box-shadow:
+    0 0 0 1px rgba(0, 0, 0, 0.25),
+    0 0 28px rgba(246, 237, 8, 0.35),
+    0 18px 40px rgba(0, 0, 0, 0.55),
+    inset 0 1px 0 rgba(255, 255, 255, 0.25),
+    inset 0 -10px 22px rgba(0, 0, 0, 0.25);
+  overflow: hidden;
+  text-align: center;
+  white-space: nowrap;
+}
+.milestone-eyebrow {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  color: var(--ms-gold-1);
+  font-family: var(--sans);
+  font-size: 10px;
+  font-weight: 800;
+  letter-spacing: 0.34em;
+  margin-right: -0.34em; /* optically centre the tracked text */
+  opacity: 0.9;
+}
+.milestone-eyebrow::before,
+.milestone-eyebrow::after {
+  content: "";
+  width: 18px;
+  height: 1px;
+  background: linear-gradient(90deg, transparent, var(--ms-gold-2));
+}
+.milestone-eyebrow::after { transform: scaleX(-1); }
+.milestone-score {
+  display: flex;
+  align-items: baseline;
+  gap: 6px;
+  margin-top: 2px;
+  font-family: var(--font-display);
+  line-height: 1;
+  filter: drop-shadow(0 3px 0 rgba(90, 4, 7, 0.9)) drop-shadow(0 0 12px rgba(246, 237, 8, 0.35));
+}
+.milestone-num,
+.milestone-unit {
+  background: linear-gradient(180deg, #FFFFFF 0%, var(--ms-gold-1) 22%, var(--ms-gold-2) 55%, var(--ms-gold-3) 100%);
+  -webkit-background-clip: text;
+          background-clip: text;
+  color: transparent;
+}
+.milestone-num {
+  font-size: clamp(40px, 10vw, 58px);
+  font-weight: 800;
+  letter-spacing: -0.02em;
+}
+.milestone-unit {
+  font-size: clamp(18px, 4.6vw, 24px);
+  font-weight: 800;
+  letter-spacing: 0.04em;
+}
+.milestone-title {
+  margin-top: 4px;
+  padding: 3px 14px 4px calc(14px + 0.3em); /* extra left padding balances the trailing tracking */
+  border-radius: var(--radius-pill);
+  background: rgba(0, 0, 0, 0.22);
+  box-shadow: inset 0 0 0 1px rgba(255, 248, 194, 0.28);
+  color: var(--mozon-soft-white);
+  font-family: var(--sans);
+  font-size: clamp(11px, 3vw, 13px);
+  font-weight: 900;
+  letter-spacing: 0.3em;
+}
+.milestone-sub {
+  margin-top: 6px;
+  color: var(--mozon-soft-white);
+  font-family: var(--sans);
+  font-size: clamp(10px, 2.6vw, 12px);
+  font-weight: 800;
+  letter-spacing: 0.04em;
+  opacity: 0.92;
+}
+/* Light sweep across the card */
+.milestone-shine {
+  position: absolute;
+  top: -20%;
+  bottom: -20%;
+  left: -60%;
+  width: 45%;
+  background: linear-gradient(100deg, transparent 0%, rgba(255, 255, 255, 0) 20%, rgba(255, 255, 255, 0.55) 50%, rgba(255, 255, 255, 0) 80%, transparent 100%);
+  transform: skewX(-18deg);
+  opacity: 0;
+}
+.milestone-popup.is-showing .milestone-shine { animation: ms-shine 2s ease-in-out forwards; }
+
+/* Sparkle burst: eight 4-point stars flying out from the card */
+.milestone-sparks { position: absolute; inset: 0; }
+.milestone-sparks i {
+  position: absolute;
+  top: 50%;
+  left: 50%;
+  width: 12px;
+  height: 12px;
+  margin: -6px 0 0 -6px;
+  background: linear-gradient(135deg, #FFFFFF, var(--ms-gold-2));
+  clip-path: polygon(50% 0, 62% 38%, 100% 50%, 62% 62%, 50% 100%, 38% 62%, 0 50%, 38% 38%);
+  opacity: 0;
+}
+.milestone-popup.is-showing .milestone-sparks i { animation: ms-spark 1.1s cubic-bezier(0.15, 0.8, 0.3, 1) 0.12s forwards; }
+.milestone-sparks i:nth-child(1) { --dx: -120px; --dy: -46px; }
+.milestone-sparks i:nth-child(2) { --dx: 118px;  --dy: -52px; width: 9px; height: 9px; }
+.milestone-sparks i:nth-child(3) { --dx: -136px; --dy: 22px;  width: 8px; height: 8px; }
+.milestone-sparks i:nth-child(4) { --dx: 140px;  --dy: 18px; }
+.milestone-sparks i:nth-child(5) { --dx: -64px;  --dy: -78px; width: 8px; height: 8px; }
+.milestone-sparks i:nth-child(6) { --dx: 70px;   --dy: -80px; }
+.milestone-sparks i:nth-child(7) { --dx: -84px;  --dy: 70px;  width: 9px; height: 9px; }
+.milestone-sparks i:nth-child(8) { --dx: 90px;   --dy: 66px;  width: 8px; height: 8px; }
+
+@keyframes ms-pop {
+  0%   { opacity: 0; transform: translate(-50%, 18px) scale(0.55); }
+  11%  { opacity: 1; transform: translate(-50%, 0) scale(1.07); }
+  19%  { transform: translate(-50%, 0) scale(0.98); }
+  26%  { transform: translate(-50%, 0) scale(1); }
+  84%  { opacity: 1; transform: translate(-50%, 0) scale(1); }
+  100% { opacity: 0; transform: translate(-50%, -14px) scale(0.94); }
+}
+@keyframes ms-glow {
+  0%   { opacity: 0; transform: rotate(0deg) scale(0.6); }
+  18%  { opacity: 1; }
+  80%  { opacity: 0.8; }
+  100% { opacity: 0; transform: rotate(70deg) scale(1); }
+}
+@keyframes ms-shine {
+  0%, 18%   { opacity: 0; left: -60%; }
+  22%       { opacity: 1; }
+  48%       { opacity: 1; left: 120%; }
+  52%, 100% { opacity: 0; left: 120%; }
+}
+@keyframes ms-spark {
+  0%   { opacity: 0; transform: translate(0, 0) scale(0.2) rotate(0deg); }
+  20%  { opacity: 1; }
+  100% { opacity: 0; transform: translate(var(--dx), var(--dy)) scale(1) rotate(90deg); }
+}
+@media (max-width: 480px) {
+  .milestone-card { padding: 9px 24px 12px; border-radius: 18px; }
+  .milestone-sparks { transform: scale(0.75); }
+}
+@media (prefers-reduced-motion: reduce) {
+  .milestone-popup.is-showing { animation: ms-fade 2s linear forwards; }
+  .milestone-popup.is-showing .milestone-glow,
+  .milestone-popup.is-showing .milestone-shine,
+  .milestone-popup.is-showing .milestone-sparks i { animation: none; opacity: 0; }
+}
+@keyframes ms-fade {
+  0%, 100% { opacity: 0; transform: translate(-50%, 0); }
+  8%, 88%  { opacity: 1; transform: translate(-50%, 0); }
 }
 
 @keyframes catch-float-up {
@@ -2517,13 +2748,23 @@ body:not(.state-revealed):not(.state-results) .reward-card {
 }
 
 /* =========================================================================
-   STEP 6: CELEBRATORY REVEALED BROAST REWARD SCREEN
+   STEP 6: OFFER REVEAL SCREEN
+   Centred editorial layout: logo, trophy, two-line headline (white + yellow), the offer as a large
+   yellow hero, a tagline between hairlines, a short rule, the redeem status and the actions.
+   MOZON colours throughout: red page, electric yellow, soft white.
    ========================================================================= */
+body.state-revealed {
+  background:
+    radial-gradient(120% 70% at 50% 34%, rgba(255, 70, 60, 0.32) 0%, rgba(255, 70, 60, 0) 60%),
+    radial-gradient(140% 100% at 50% 110%, rgba(90, 0, 4, 0.45) 0%, rgba(90, 0, 4, 0) 60%),
+    var(--mozon-red);
+}
+
 .reward-offer-card {
   position: relative;
   width: 100%;
   max-width: 420px;
-  margin: 0 auto 10px;
+  margin: 0 auto 6px;
   padding: 0;
   display: flex;
   flex-direction: column;
@@ -2535,179 +2776,234 @@ body:not(.state-revealed):not(.state-results) .reward-card {
   box-sizing: border-box;
 }
 
-/* 1. Congratulations Message */
+/* 1. Trophy + two-line headline + subline */
 .offer-congrats-section {
   display: flex;
   flex-direction: column;
   align-items: center;
   text-align: center;
-  margin-bottom: 12px;
   width: 100%;
+  margin-bottom: clamp(22px, 6vh, 46px);
+}
+
+.offer-trophy {
+  display: inline-flex;
+  color: var(--mozon-yellow);
+  margin-bottom: 10px;
+  filter: drop-shadow(0 0 10px rgba(246, 237, 8, 0.45));
 }
 
 .offer-congrats-heading {
-  font-family: var(--sans);
-  font-size: clamp(28px, 7.5vw, 40px);
-  font-weight: 900;
-  letter-spacing: 0.05em;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  margin: 0 0 8px;
+  font-family: var(--font-display);
+  font-size: clamp(26px, 7.4vw, 36px);
+  font-weight: 800;
+  line-height: 1.1;
+  letter-spacing: 0.02em;
   text-transform: uppercase;
-  color: var(--fg-strong);
-  margin: 0 0 6px;
-  line-height: 1.15;
+  color: var(--mozon-soft-white);
+  text-shadow: 0 2px 0 rgba(90, 0, 4, 0.35), 0 0 22px rgba(255, 253, 245, 0.18);
+}
+
+.offer-congrats-accent {
+  color: var(--mozon-yellow);
+  text-shadow: 0 2px 0 rgba(90, 0, 4, 0.4), 0 0 24px rgba(246, 237, 8, 0.35);
 }
 
 .offer-congrats-sub {
-  font-family: var(--sans);
-  font-size: clamp(14px, 3.8vw, 17px);
-  font-weight: 600;
-  color: var(--fg);
   margin: 0;
+  font-family: var(--sans);
+  font-size: clamp(14px, 3.8vw, 16px);
+  font-weight: 700;
   line-height: 1.4;
-  letter-spacing: 0.01em;
+  color: var(--mozon-soft-white);
 }
 
-/* 2. Offer / Reward Details (Subtle Premium Card) */
+/* 2. The offer: big yellow hero, tagline between hairlines, description */
 .offer-details-section {
   display: flex;
   flex-direction: column;
   align-items: center;
-  text-align: center;
-  margin: 12px auto 16px;
   width: 100%;
-  max-width: 380px;
-  padding: 20px 22px;
-  background: var(--surface);
-  border: 1px solid var(--line);
-  border-top: 3px solid var(--accent);
-  border-radius: var(--radius-lg);
-  box-shadow: var(--shadow-md);
-  box-sizing: border-box;
+  max-width: 420px;
+  margin: 0 auto clamp(26px, 7vh, 54px);
+  padding: 0;
+  background: none;
+  border: none;
+  box-shadow: none;
 }
 
-/* Completely remove unnecessary 'YOUR BROAST REWARD' badge and associated placeholder gaps */
 .offer-reward-badge {
   display: none !important;
-  margin: 0;
-  padding: 0;
-  height: 0;
-  border: none;
 }
 
 .reward-offer-title {
-  margin: 0 0 8px;
-  color: var(--fg-strong);
-  font-family: var(--sans);
-  font-size: clamp(21px, 5.4vw, 27px);
+  margin: 0;
+  max-width: 100%;
+  font-family: var(--font-display);
+  font-size: clamp(30px, 10.4vw, 42px);
   font-weight: 800;
-  line-height: 1.25;
+  line-height: 1.02;
+  text-wrap: balance;
   letter-spacing: -0.01em;
+  text-transform: uppercase;
   text-align: center;
+  overflow-wrap: break-word;
+  background: linear-gradient(180deg, #FFFDE0 0%, var(--mozon-yellow) 45%, #E8C900 100%);
+  -webkit-background-clip: text;
+          background-clip: text;
+  color: transparent;
+  filter: drop-shadow(0 4px 0 rgba(120, 0, 6, 0.55)) drop-shadow(0 0 22px rgba(246, 237, 8, 0.3));
 }
+
+.offer-tagline {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  margin: 16px 0 10px;
+  font-family: var(--sans);
+  font-size: clamp(11px, 3.1vw, 13px);
+  font-weight: 800;
+  letter-spacing: 0.32em;
+  color: var(--mozon-soft-white);
+  white-space: nowrap;
+}
+.offer-tagline span { margin-right: -0.32em; } /* balance the trailing letter-spacing */
+.offer-tagline::before,
+.offer-tagline::after {
+  content: "";
+  width: clamp(22px, 8vw, 36px);
+  height: 1px;
+  background: linear-gradient(90deg, rgba(255, 253, 245, 0), rgba(255, 253, 245, 0.7));
+}
+.offer-tagline::after { transform: scaleX(-1); }
 
 .reward-offer-desc {
   margin: 0;
-  color: var(--fg);
+  max-width: 330px;
   font-family: var(--sans);
-  font-size: clamp(13.5px, 3.5vw, 15px);
+  font-size: clamp(13px, 3.5vw, 14.5px);
   font-weight: 500;
   line-height: 1.5;
-  max-width: 330px;
+  color: rgba(255, 253, 245, 0.88);
   text-align: center;
 }
 
-/* 3. Hidden Claim Code & Removed Unexplained White Pill Box */
+/* 3. Hidden claim code */
 .offer-claim-badge-wrap,
 .reward-offer-meta,
 .offer-status-pill {
   display: none !important;
 }
 
-/* 4. Redemption Instructions: deep-charcoal instruction card with red footer strip */
+/* 4. Redeem status: short yellow rule, yellow label, instructions, staff note */
 .offer-redeem-section {
-  position: relative;
   display: flex;
   flex-direction: column;
   align-items: center;
   text-align: center;
-  margin: 0 auto 16px;
-  padding: clamp(16px, 4.5vw, 20px) clamp(16px, 4.5vw, 22px) 0;
   width: 100%;
-  max-width: 380px;
-  background: var(--mozon-ink);
-  color: var(--fg);
+  max-width: 340px;
+  margin: 0 auto 4px;
+  padding: 0;
+  background: none;
   border: none;
-  border-radius: var(--radius-lg);
-  box-shadow: 0 12px 32px rgba(43, 23, 23, 0.3);
-  box-sizing: border-box;
-  overflow: hidden;
+  box-shadow: none;
+  overflow: visible;
 }
 
-.offer-redeem-icon {
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  width: clamp(50px, 13vw, 58px);
-  height: clamp(50px, 13vw, 58px);
-  margin: 0 0 10px;
-  border-radius: 50%;
-  background: var(--accent-tint);
-  color: var(--accent-text);
-  flex-shrink: 0;
-}
-
-.offer-redeem-icon svg {
-  width: 52%;
-  height: 52%;
+.offer-redeem-rule {
+  width: 34px;
+  height: 2px;
+  margin-bottom: 14px;
+  border-radius: 2px;
+  background: linear-gradient(90deg, rgba(246, 237, 8, 0), var(--mozon-yellow), rgba(246, 237, 8, 0));
 }
 
 .offer-redeem-heading {
-  font-family: var(--sans);
-  font-size: clamp(15px, 4.4vw, 18px);
-  font-weight: 900;
-  letter-spacing: 0.08em;
-  line-height: 1.25;
-  text-transform: uppercase;
   margin: 0 0 8px;
-  color: var(--fg-strong);
+  font-family: var(--sans);
+  font-size: clamp(12px, 3.3vw, 13.5px);
+  font-weight: 900;
+  letter-spacing: 0.2em;
+  line-height: 1.3;
+  text-transform: uppercase;
+  color: var(--mozon-yellow);
 }
 
 .offer-instructions-text {
   margin: 0;
+  max-width: 300px;
   font-family: var(--sans);
   font-size: clamp(13.5px, 3.6vw, 15px);
   font-weight: 500;
-  color: var(--fg);
-  line-height: 1.55;
+  line-height: 1.5;
+  color: var(--mozon-soft-white);
   text-align: center;
-  max-width: 310px;
 }
 
-/* Full-width red footer strip */
 .offer-redeem-footer {
-  display: flex;
+  display: inline-flex;
   align-items: center;
   justify-content: center;
-  gap: 8px;
-  align-self: stretch;
-  margin: clamp(14px, 4vw, 18px) calc(-1 * clamp(16px, 4.5vw, 22px)) 0;
-  padding: 10px 12px;
-  background: var(--accent);
-  color: var(--on-accent);
+  gap: 7px;
+  margin-top: 14px;
+  padding: 6px 14px;
+  border: 1px dashed rgba(255, 253, 245, 0.45);
+  border-radius: var(--radius-pill);
   font-family: var(--sans);
-  font-size: clamp(11px, 3.1vw, 12.5px);
+  font-size: clamp(10px, 2.8vw, 11.5px);
   font-weight: 800;
-  letter-spacing: 0.12em;
-  text-transform: uppercase;
+  letter-spacing: 0.14em;
   line-height: 1.3;
+  text-transform: uppercase;
+  color: rgba(255, 253, 245, 0.9);
 }
-
-.offer-redeem-footer-star {
-  font-size: 0.9em;
-  opacity: 0.75;
-}
+.offer-redeem-footer svg { color: var(--mozon-yellow); flex-shrink: 0; }
 
 @media (max-width: 360px) {
-  .offer-redeem-footer { letter-spacing: 0.08em; gap: 6px; }
+  .offer-tagline { letter-spacing: 0.24em; gap: 8px; }
+  .offer-redeem-footer { letter-spacing: 0.08em; }
+}
+
+/* The reveal content gets a wider column than the score screen so the hero offer fits on one word per line */
+body.state-revealed .reward-content-center {
+  max-width: 440px;
+  width: 100%;
+}
+
+/* Primary action on the reveal screen: yellow pill with a soft glow */
+body.state-revealed .play-again-btn {
+  box-shadow: 0 0 0 1px rgba(255, 253, 245, 0.25) inset, 0 8px 24px rgba(246, 237, 8, 0.28), 0 4px 10px rgba(90, 0, 4, 0.35);
+}
+
+/* Staggered entrance */
+.reward-card.is-offer-revealed .offer-congrats-section,
+.reward-card.is-offer-revealed .offer-details-section,
+.reward-card.is-offer-revealed .offer-redeem-section {
+  animation: offer-rise 0.55s cubic-bezier(0.2, 0.85, 0.3, 1) both;
+}
+.reward-card.is-offer-revealed .offer-details-section { animation-delay: 0.12s; }
+.reward-card.is-offer-revealed .offer-redeem-section { animation-delay: 0.24s; }
+.reward-card.is-offer-revealed .reward-offer-title { animation: offer-hero-in 0.7s cubic-bezier(0.2, 0.9, 0.25, 1) 0.15s both; }
+
+@keyframes offer-rise {
+  from { opacity: 0; transform: translateY(14px); }
+  to   { opacity: 1; transform: translateY(0); }
+}
+@keyframes offer-hero-in {
+  0%   { opacity: 0; transform: scale(0.82); }
+  60%  { opacity: 1; transform: scale(1.04); }
+  100% { opacity: 1; transform: scale(1); }
+}
+@media (prefers-reduced-motion: reduce) {
+  .reward-card.is-offer-revealed .offer-congrats-section,
+  .reward-card.is-offer-revealed .offer-details-section,
+  .reward-card.is-offer-revealed .offer-redeem-section,
+  .reward-card.is-offer-revealed .reward-offer-title { animation: none; }
 }
 
 /* =========================================================================
@@ -2827,7 +3123,7 @@ body:not(.state-revealed):not(.state-results) .reward-card {
 
   /* 1. Logo at the very top with clean spacing */
   body.state-intro .intro-logo-wrap {
-    margin: clamp(10px, 1.6vh, 16px) 0 clamp(18px, 2.6vh, 22px);
+    margin: 4.6vw 0 0;
     flex-shrink: 0;
   }
 
@@ -2837,7 +3133,7 @@ body:not(.state-revealed):not(.state-results) .reward-card {
     display: flex;
     flex-direction: column;
     align-items: center;
-    justify-content: flex-start;
+    justify-content: center;
     width: 100%;
     min-height: 0;
     margin: 0;
@@ -2845,9 +3141,86 @@ body:not(.state-revealed):not(.state-results) .reward-card {
 
   /* Controls below bucket */
   body.state-intro .intro-actions {
-    margin-top: clamp(22px, 3.2vh, 28px);
+    margin-top: 3.5vw;
     margin-bottom: 0;
     flex-shrink: 0;
+    gap: 3.8vw;
+  }
+
+  /* Mobile home proportions, measured from the approved reference and scaled to the viewport width */
+  body.state-intro .intro-logo {
+    width: 31.5vw;
+  }
+
+  body.state-intro .intro-title {
+    text-transform: none;
+    line-height: 1.05;
+  }
+
+  body.state-intro .intro-title-line {
+    font-size: 7.2vw;
+    letter-spacing: -0.01em;
+  }
+
+  body.state-intro .intro-title-accent {
+    margin-top: 0;
+    font-size: 4.45vw;
+    letter-spacing: 0.06em;
+    text-transform: uppercase;
+  }
+
+  body.state-intro .intro-tagline {
+    display: block;
+    max-width: 84vw;
+    margin: 2.6vw auto 0;
+    color: var(--mozon-soft-white);
+    font-family: var(--sans);
+    font-size: 3.4vw;
+    font-weight: 600;
+    line-height: 1.35;
+    text-align: center;
+    text-wrap: balance;
+  }
+
+  /* Bucket box keeps the sprite ratio; the visible bucket is ~27vw wide, as in the reference */
+  body.state-intro .intro-hero {
+    width: 37.5vw;
+    aspect-ratio: 1278 / 1230;
+    margin: 0.7vw auto 0;
+  }
+
+  body.state-intro .intro-hero .intro-bucket-wrap {
+    height: 100%;
+  }
+
+  body.state-intro .intro-piece {
+    display: none;
+  }
+
+  body.state-intro .intro-falling-food-wrap {
+    top: 0;
+    width: 14vw;
+    height: auto;
+    animation-name: intro-mandi-fall-sm;
+  }
+
+  body.state-intro .intro-falling-plate {
+    width: 13vw;
+    height: auto;
+  }
+
+  body.state-intro .intro-player-chip {
+    display: inline-flex;
+    align-items: center;
+    gap: 1.4vw;
+    min-height: 5.8vw;
+    padding: 0.6vw 3vw;
+    border: 1px solid var(--line-strong);
+    border-radius: var(--radius-pill);
+    background: var(--chip-bg);
+    color: var(--fg);
+    font-size: max(10px, 2.7vw);
+    font-weight: 600;
   }
 
   /* 2. Footer items cleanly at the bottom */
@@ -2862,8 +3235,8 @@ body:not(.state-revealed):not(.state-results) .reward-card {
     align-items: center;
     text-align: center;
     gap: 4px 8px;
-    font-size: 9.5px;
-    letter-spacing: 0.12em;
+    font-size: clamp(7.5px, 2vw, 9px);
+    letter-spacing: 0.16em;
     padding: 4px 0;
   }
 
@@ -3055,10 +3428,13 @@ body:not(.state-revealed):not(.state-results) .reward-card {
   }
 
   .btn-primary.play-now-btn {
-    width: 236px;
-    height: 52px;
-    min-height: 52px;
-    font-size: 15px;
+    width: 46vw;
+    height: 11vw;
+    min-height: 11vw;
+    padding: 0 4vw;
+    gap: 2vw;
+    font-size: 3.4vw;
+    letter-spacing: 0.1em;
   }
 
   .game-title {
@@ -4691,4 +5067,966 @@ body.is-authenticated:not(.auth-pending) > .page-wrap {
   .game-countdown.is-ticking .game-countdown-arc { animation: none; }
   .game-countdown-arc { stroke-dashoffset: 0; }
   .game-countdown-number.is-tick { animation: none; }
+}
+
+/* =========================================================================
+   OFFER REVEAL SCREEN: framed card layout (reference design)
+   Thin yellow frame around the page, Mosafin type, text nav with icons,
+   diamond divider, two-tone offer title, outlined staff pill, full-width
+   Play Again and a text-link leaderboard. Scoped to body.state-revealed.
+   ========================================================================= */
+.player-nav-icon {
+  width: 14px;
+  height: 14px;
+  flex-shrink: 0;
+  object-fit: contain;
+}
+.player-nav-link { gap: 6px; }
+.player-nav-user-icon { display: none; flex-shrink: 0; }
+.btn-icon-trophy { display: none; flex-shrink: 0; }
+.offer-diamond-divider { display: none; }
+
+body.state-revealed {
+  background: #E00000;
+  --reveal-font: "Mosafin", "Montserrat", var(--sans);
+  --reveal-frame: rgba(255, 196, 0, 0.55);
+}
+
+body.state-revealed .page-wrap {
+  width: calc(100% - 24px);
+  max-width: 520px;
+  min-height: calc(100vh - 24px);
+  min-height: calc(100dvh - 24px);
+  margin: 12px auto;
+  padding: 22px clamp(18px, 6vw, 36px) 26px;
+  border: 1px solid var(--reveal-frame);
+  border-radius: 30px;
+  justify-content: flex-start;
+  font-family: var(--reveal-font);
+}
+body.state-revealed .footer-note { display: none !important; }
+
+/* Nav: plain text links, uppercase, with icons */
+body.state-revealed .player-nav {
+  margin-bottom: 14px;
+  font-family: var(--reveal-font);
+  color: var(--mozon-soft-white);
+}
+body.state-revealed .player-nav-identity {
+  min-height: 0;
+  padding: 0;
+  background: none;
+  border: 0;
+  gap: 6px;
+  font-size: 12px;
+}
+body.state-revealed .player-nav-user-icon { display: inline-block; }
+body.state-revealed .player-nav-label { display: inline; font-weight: 600; opacity: 1; }
+body.state-revealed .player-nav-name { font-weight: 900; color: var(--mozon-soft-white); }
+body.state-revealed .player-nav-actions { gap: 16px; }
+body.state-revealed .player-nav-link {
+  min-height: 28px;
+  padding: 0;
+  background: none;
+  border: 0;
+  border-radius: 0;
+  color: var(--mozon-soft-white);
+  font: 600 11.5px/1 var(--reveal-font);
+  letter-spacing: 0.1em;
+  text-transform: uppercase;
+}
+body.state-revealed .player-nav-link:hover { background: none; color: var(--mozon-yellow); }
+
+/* Card body: no inner panels, everything centred */
+body.state-revealed .white-container-wrap,
+body.state-revealed .white-container.is-revealed,
+body.state-revealed .reward-card { background: none; border: 0; box-shadow: none; padding: 0; }
+/* Game Over / score screens: centre the content vertically between the logo and the bottom.
+   Only the (taller) revealed-offer view stays top-aligned. */
+body.state-revealed .reward-content-center { flex: 1 1 auto; justify-content: center; }
+body.state-revealed .reward-card.is-offer-revealed .reward-content-center { justify-content: flex-start; }
+body.state-revealed .reward-logo-wrap { margin: 0 0 4px; }
+body.state-revealed .reward-logo { height: clamp(52px, 8vh, 64px); max-width: 170px; }
+
+body.state-revealed .reward-card.is-offer-revealed .reward-offer-card {
+  width: 100%;
+  max-width: 420px;
+  margin: 0 auto;
+  padding: 0;
+  gap: 0;
+  background: none;
+  border: 0;
+  box-shadow: none;
+  font-family: var(--reveal-font);
+  text-align: center;
+}
+body.state-revealed .reward-offer-card::before,
+body.state-revealed .reward-offer-card::after { display: none; }
+
+/* Trophy + headline */
+body.state-revealed .offer-congrats-section { margin: 26px 0 0; padding: 0; background: none; border: 0; }
+body.state-revealed .offer-trophy {
+  display: inline-flex;
+  margin: 0 auto 18px;
+  color: var(--mozon-yellow);
+  background: none;
+  box-shadow: none;
+  filter: none;
+  width: auto;
+  height: auto;
+}
+body.state-revealed .offer-congrats-heading {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 8px;
+  margin: 0;
+  font-family: var(--reveal-font);
+  text-shadow: none;
+}
+body.state-revealed .offer-congrats-line {
+  color: var(--mozon-soft-white);
+  font: 600 12px/1.2 var(--reveal-font);
+  letter-spacing: 0.32em;
+  padding-left: 0.32em;
+  background: none;
+  -webkit-text-fill-color: currentColor;
+  text-shadow: none;
+}
+body.state-revealed .offer-congrats-accent {
+  color: var(--mozon-yellow);
+  font: 900 clamp(34px, 10.5vw, 46px)/1 var(--reveal-font);
+  letter-spacing: 0.04em;
+  background: none;
+  -webkit-text-fill-color: currentColor;
+  text-shadow: none;
+  filter: none;
+}
+body.state-revealed .offer-congrats-sub {
+  margin: 14px 0 0;
+  color: var(--mozon-soft-white);
+  font: 500 13px/1.4 var(--reveal-font);
+  text-shadow: none;
+}
+
+/* Divider: hairline, diamond, hairline */
+body.state-revealed .offer-diamond-divider {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 10px;
+  margin: 30px auto 34px;
+}
+body.state-revealed .offer-diamond-divider span {
+  width: 46px;
+  height: 1px;
+  background: var(--reveal-frame);
+}
+body.state-revealed .offer-diamond-divider i {
+  width: 6px;
+  height: 6px;
+  background: var(--mozon-yellow);
+  transform: rotate(45deg);
+}
+
+/* Offer: tagline above the two-tone title */
+body.state-revealed .offer-details-section {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  margin: 0;
+  padding: 0;
+  background: none;
+  border: 0;
+  box-shadow: none;
+}
+body.state-revealed .offer-tagline {
+  margin: 0 0 24px;
+  padding: 0 0 0 0.3em;
+  color: var(--mozon-yellow);
+  font: 600 10.5px/1.2 var(--reveal-font);
+  letter-spacing: 0.3em;
+}
+body.state-revealed .offer-tagline::before,
+body.state-revealed .offer-tagline::after,
+body.state-revealed .offer-tagline span::before,
+body.state-revealed .offer-tagline span::after { display: none; }
+body.state-revealed .offer-tagline span { color: inherit; font: inherit; letter-spacing: inherit; background: none; padding: 0; }
+body.state-revealed .reward-card.is-offer-revealed .reward-offer-title {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 6px;
+  margin: 0;
+  font: 600 clamp(22px, 7vw, 30px)/1.1 var(--reveal-font);
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  background: none;
+  -webkit-text-fill-color: currentColor;
+  color: var(--mozon-soft-white);
+  text-shadow: none;
+  filter: none;
+}
+body.state-revealed .offer-title-line { color: var(--mozon-soft-white); }
+body.state-revealed .offer-title-accent { color: var(--mozon-yellow); }
+body.state-revealed .reward-offer-desc {
+  max-width: 262px; /* keeps "dine-in" together on the second line */
+  margin: 22px auto 0;
+  color: var(--mozon-soft-white);
+  font: 500 13px/1.75 var(--reveal-font);
+  opacity: 1;
+}
+
+/* Redeem: heading + outlined pill */
+body.state-revealed .offer-redeem-section {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  margin: 42px 0 0;
+  padding: 0;
+  background: none;
+  border: 0;
+  box-shadow: none;
+  overflow: visible;
+}
+body.state-revealed .offer-redeem-rule,
+body.state-revealed .offer-instructions-text { display: none; }
+body.state-revealed .offer-redeem-heading {
+  margin: 0 0 16px;
+  padding-left: 0.2em;
+  color: var(--mozon-yellow);
+  font: 900 10.5px/1.2 var(--reveal-font);
+  letter-spacing: 0.2em;
+  text-shadow: none;
+}
+body.state-revealed .offer-redeem-footer {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 10px;
+  width: auto;
+  margin: 0;
+  padding: 11px 18px;
+  border: 1px solid var(--reveal-frame);
+  border-radius: 999px;
+  background: none;
+  color: var(--mozon-soft-white);
+  font: 900 10px/1 var(--reveal-font);
+  letter-spacing: 0.16em;
+}
+body.state-revealed .offer-redeem-footer::before,
+body.state-revealed .offer-redeem-footer::after { display: none; }
+body.state-revealed .offer-redeem-footer svg { color: var(--mozon-yellow); }
+
+/* Actions: full-width Play Again, text-link leaderboard */
+body.state-revealed .reward-actions {
+  width: 100%;
+  max-width: 420px;
+  margin: 24px auto 0;
+  gap: 16px;
+  align-items: center;
+}
+body.state-revealed .play-again-btn {
+  width: 100%;
+  max-width: none;
+  min-height: 52px;
+  border-radius: 999px;
+  background: var(--mozon-yellow);
+  color: var(--mozon-red-deep);
+  font: 600 13px/1 var(--reveal-font);
+  letter-spacing: 0.3em;
+  box-shadow: none;
+}
+body.state-revealed .play-again-btn:hover { background: var(--mozon-yellow-hover); }
+body.state-revealed .result-leaderboard-btn {
+  width: auto;
+  min-height: 0;
+  padding: 0 0 6px;
+  gap: 10px;
+  background: none;
+  border: 0;
+  border-bottom: 1px solid var(--reveal-frame);
+  border-radius: 0;
+  box-shadow: none;
+  color: var(--mozon-soft-white);
+  font: 600 11px/1 var(--reveal-font);
+  letter-spacing: 0.2em;
+}
+body.state-revealed .result-leaderboard-btn:hover { background: none; color: var(--mozon-yellow); }
+body.state-revealed .result-leaderboard-btn .btn-icon { display: none; }
+body.state-revealed .result-leaderboard-btn .btn-icon-trophy { display: inline-block; color: var(--mozon-yellow); }
+
+@media (min-width: 700px) {
+  body.state-revealed .page-wrap { margin-top: 24px; margin-bottom: 24px; min-height: calc(100dvh - 48px); }
+}
+
+
+/* =========================================================================
+   HOLY BROAST — Home (intro) screen
+   Matches the approved 390x844 mobile reference. Every size is expressed in
+   --k (1px on the reference), which scales with the viewport width and height,
+   so the composition keeps its proportions on every screen and on desktop.
+   ========================================================================= */
+body.state-intro {
+  /* Floor of 290px: on landscape / very short screens the page scrolls instead of shrinking to unreadable sizes */
+  --k: calc(max(min(100vw, 46.2dvh, 500px), min(290px, 100vw)) / 390);
+  --hb-red-ring: #a0060b;
+  --hb-maroon: #6e0a0d;
+  --hb-cream: #ffeed6;
+  background:
+    radial-gradient(ellipse 90% 60% at 50% 42%, #d90d14 0%, rgba(217, 13, 20, 0) 70%),
+    linear-gradient(180deg, #c8080e 0%, #c3070d 55%, #b0060b 100%);
+  background-attachment: fixed;
+}
+
+/* ---- Content column ---- */
+body.state-intro .intro-welcome {
+  flex: 1 1 auto;
+  min-height: 0;
+}
+
+body.state-intro .intro-logo-wrap {
+  margin: calc(var(--k) * 22) 0 0;
+  flex-shrink: 0;
+}
+
+body.state-intro .intro-logo {
+  width: calc(var(--k) * 146);
+  max-width: 60vw;
+}
+
+body.state-intro .front-centre {
+  flex: 1 1 auto;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  width: 100%;
+  min-height: 0;
+  margin: 0;
+  padding: calc(var(--k) * 10) 0;
+}
+
+/* ---- Title: HOLY (white) / BROAST! (yellow) ---- */
+body.state-intro .intro-title {
+  font-family: var(--font-display);
+  font-weight: 900;
+  line-height: 1.04;
+  letter-spacing: -0.01em;
+  text-transform: uppercase;
+}
+
+body.state-intro .intro-title-line,
+body.state-intro .intro-title-accent {
+  margin: 0;
+  font-size: calc(var(--k) * 46);
+  letter-spacing: -0.005em;
+  text-shadow: 0 calc(var(--k) * 4) calc(var(--k) * 14) rgba(90, 0, 4, 0.35);
+}
+
+body.state-intro .intro-title-line { color: var(--mozon-soft-white); }
+body.state-intro .intro-title-accent { color: var(--mozon-yellow); }
+
+/* ---- Subtitle ---- */
+body.state-intro .intro-tagline {
+  display: block;
+  max-width: 92vw;
+  margin: calc(var(--k) * 14) auto 0;
+  color: var(--mozon-soft-white);
+  font-family: var(--sans);
+  font-size: max(12px, calc(var(--k) * 16.5));
+  font-weight: 700;
+  line-height: 1.3;
+  text-align: center;
+  text-wrap: balance;
+}
+
+body.state-intro .intro-tagline-emoji {
+  display: inline-block;
+  margin-left: 0.15em;
+  font-size: 0.95em;
+}
+
+/* ---- Hero: deep red ring > yellow disc > bucket, broast pieces floating around ---- */
+body.state-intro .intro-hero {
+  position: relative;
+  width: min(calc(var(--k) * 330), 90vw);
+  aspect-ratio: 1;
+  margin: calc(var(--k) * 26) auto 0;
+  isolation: isolate;
+}
+
+/* Outer deep red ring */
+body.state-intro .intro-hero::before {
+  content: "";
+  position: absolute;
+  inset: 0;
+  border-radius: 50%;
+  background: radial-gradient(circle at 50% 38%, #b5070d 0%, var(--hb-red-ring) 62%, #8c050a 100%);
+  border: 1px solid rgba(255, 253, 245, 0.08);
+  box-sizing: border-box;
+  box-shadow:
+    0 calc(var(--k) * 18) calc(var(--k) * 40) rgba(70, 0, 3, 0.38),
+    inset 0 1px 0 rgba(255, 253, 245, 0.1),
+    inset 0 0 0 1px rgba(255, 253, 245, 0.05);
+  z-index: -2;
+}
+
+/* Yellow disc with a soft top-left highlight and a warm golden edge */
+body.state-intro .intro-hero-disc {
+  position: absolute;
+  inset: 6.8%;
+  width: auto;
+  height: auto;
+  max-width: none;
+  aspect-ratio: auto;
+  transform: none;
+  border-radius: 50%;
+  background: radial-gradient(circle at 42% 30%, #fff8b0 0%, #fcef4a 30%, #f6e00f 62%, #e9be0b 100%);
+  box-shadow:
+    inset 0 calc(var(--k) * -14) calc(var(--k) * 28) rgba(196, 120, 0, 0.28),
+    inset 0 calc(var(--k) * 6) calc(var(--k) * 16) rgba(255, 255, 255, 0.35),
+    0 0 0 1px rgba(120, 0, 4, 0.25);
+  z-index: -1;
+}
+
+/* Bucket: centred on the disc, sprite ratio preserved (front/rear layers unchanged) */
+body.state-intro .intro-hero .intro-bucket-wrap {
+  position: absolute;
+  left: 50%;
+  top: 50%;
+  bottom: auto;
+  width: 82%;
+  height: auto;
+  aspect-ratio: 1278 / 1230;
+  margin: 0;
+  transform: translate(-50%, -52%);
+  z-index: 3; /* above the static pieces, so the falling piece passes in front of them */
+}
+
+body.state-intro .intro-bucket-rear .intro-bucket-img {
+  filter: drop-shadow(0 calc(var(--k) * 12) calc(var(--k) * 14) rgba(110, 50, 0, 0.35));
+}
+
+/* Bucket and decorative pieces stay completely still on the home screen */
+body.state-intro .intro-bucket-rear,
+body.state-intro .intro-bucket-front {
+  animation: none;
+  transform: none;
+}
+
+/* ---- Falling sequence: ONE piece at a time drops in, sinks behind the front rim, pause, next ----
+   A single element runs the loop; app.js swaps its image at each cycle boundary (while invisible),
+   so two falling pieces can never be on screen together.
+   Stacking inside the bucket box: rear layer (1) < falling piece (2) < front layer (3, clipped below the rim). */
+body.state-intro .intro-falling-food-wrap {
+  display: block;
+  top: 0;
+  left: 50%;
+  width: 24%;
+  height: auto;
+  z-index: 2;
+  opacity: 0;
+  will-change: transform, opacity;
+  animation: hb-piece-drop 2.8s infinite;
+}
+
+body.state-intro .intro-falling-plate {
+  display: block;
+  width: 100%;
+  height: auto;
+  filter: drop-shadow(0 calc(var(--k) * 6) calc(var(--k) * 6) rgba(70, 0, 3, 0.35));
+}
+
+/* 0–58%: falls (accelerating, like gravity) from above the disc to fully below the rim.
+   58–100%: hidden pause before the next piece. */
+@keyframes hb-piece-drop {
+  0% {
+    transform: translate3d(-50%, calc(var(--k) * -62), 0) rotate(-28deg);
+    opacity: 0;
+    animation-timing-function: cubic-bezier(0.45, 0, 0.9, 0.55);
+  }
+  12% { opacity: 1; }
+  58% {
+    transform: translate3d(-50%, calc(var(--k) * 120), 0) rotate(14deg);
+    opacity: 1;
+  }
+  59%, 100% {
+    transform: translate3d(-50%, calc(var(--k) * 120), 0) rotate(14deg);
+    opacity: 0;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  body.state-intro .intro-falling-food-wrap { display: none; }
+}
+
+body.state-intro .intro-piece {
+  display: block;
+  z-index: 2;
+  animation: none;
+  transform: rotate(var(--r, 0deg));
+  filter: drop-shadow(0 calc(var(--k) * 8) calc(var(--k) * 9) rgba(70, 0, 3, 0.4));
+}
+
+body.state-intro .intro-piece--wing       { width: 27%; left: 74%;  top: 2%;   right: auto; bottom: auto; --r: 18deg;  animation-delay: -0.6s; }
+body.state-intro .intro-piece--drumstick  { width: 22%; left: -3%;  top: 9%;  right: auto; bottom: auto; --r: -22deg; animation-delay: -1.7s; }
+body.state-intro .intro-piece--lower-wing { width: 16%; left: 2%;   top: 69%;  right: auto; bottom: auto; --r: 8deg;   animation-delay: -1.3s; }
+body.state-intro .intro-piece--thigh      { width: 20%; left: 79%;  top: 63%;  right: auto; bottom: auto; --r: -10deg; animation-delay: -3s; }
+
+/* ---- PLAY NOW + player badge ---- */
+body.state-intro .intro-actions {
+  margin: calc(var(--k) * 18) 0 0;
+  gap: calc(var(--k) * 18);
+  flex-shrink: 0;
+}
+
+body.state-intro .btn-primary.play-now-btn {
+  width: min(calc(var(--k) * 300), 86vw);
+  height: max(52px, calc(var(--k) * 62));
+  min-height: 0;
+  padding: 0 24px;
+  gap: calc(var(--k) * 14);
+  border: 0;
+  border-radius: var(--radius-pill);
+  background: linear-gradient(180deg, #fff65c 0%, #f8ec10 42%, #f2cf0c 100%);
+  color: var(--hb-maroon);
+  font-family: var(--font-display);
+  font-size: max(16px, calc(var(--k) * 20));
+  font-weight: 800;
+  letter-spacing: 0.1em;
+  text-transform: uppercase;
+  white-space: nowrap;
+  box-shadow:
+    0 calc(var(--k) * 10) calc(var(--k) * 24) rgba(80, 0, 3, 0.38),
+    inset 0 2px 0 rgba(255, 255, 255, 0.65),
+    inset 0 -3px 0 rgba(186, 120, 0, 0.35);
+  transition: transform 0.18s ease, box-shadow 0.18s ease, filter 0.18s ease;
+}
+
+body.state-intro .btn-primary.play-now-btn svg {
+  width: max(13px, calc(var(--k) * 15));
+  height: max(13px, calc(var(--k) * 15));
+}
+
+body.state-intro .btn-primary.play-now-btn:hover {
+  background: linear-gradient(180deg, #fff878 0%, #fbf03a 42%, #f5d81e 100%);
+  transform: translateY(-2px);
+  box-shadow:
+    0 calc(var(--k) * 14) calc(var(--k) * 28) rgba(80, 0, 3, 0.42),
+    inset 0 2px 0 rgba(255, 255, 255, 0.7),
+    inset 0 -3px 0 rgba(186, 120, 0, 0.35);
+}
+
+body.state-intro .btn-primary.play-now-btn:active {
+  transform: translateY(2px);
+  filter: brightness(0.97);
+  box-shadow:
+    0 calc(var(--k) * 4) calc(var(--k) * 10) rgba(80, 0, 3, 0.35),
+    inset 0 2px 4px rgba(150, 90, 0, 0.3);
+}
+
+body.state-intro .btn-primary.play-now-btn:focus-visible {
+  outline: 3px solid var(--mozon-soft-white);
+  outline-offset: 3px;
+}
+
+body.state-intro .intro-player-chip {
+  display: inline-flex;
+  align-items: center;
+  gap: calc(var(--k) * 6);
+  min-height: max(38px, calc(var(--k) * 44));
+  max-width: 90vw;
+  padding: 0 calc(var(--k) * 8) 0 calc(var(--k) * 18);
+  border: 1px solid rgba(255, 253, 245, 0.32);
+  border-radius: var(--radius-pill);
+  background: linear-gradient(180deg, rgba(255, 253, 245, 0.13) 0%, rgba(255, 253, 245, 0.04) 100%);
+  box-shadow: 0 4px 12px rgba(90, 0, 4, 0.18);
+  color: var(--mozon-soft-white);
+  font-family: var(--sans);
+  font-size: max(12px, calc(var(--k) * 14));
+  font-weight: 600;
+  box-sizing: border-box;
+}
+
+body.state-intro .player-chip-label { font-weight: 600; opacity: 1; }
+
+body.state-intro .player-chip-name {
+  margin-left: calc(var(--k) * 4);
+  font-weight: 800;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  max-width: 50vw;
+}
+
+body.state-intro .player-chip-edit-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: max(28px, calc(var(--k) * 30));
+  height: max(28px, calc(var(--k) * 30));
+  padding: 0;
+  border-radius: 50%;
+  color: var(--mozon-yellow);
+  font-size: max(13px, calc(var(--k) * 15));
+}
+
+body.state-intro .player-chip-edit-btn:hover {
+  background: rgba(255, 253, 245, 0.12);
+  color: var(--mozon-yellow-hover);
+}
+
+body.state-intro .player-chip-edit-btn:focus-visible {
+  outline: 2px solid var(--mozon-yellow);
+  outline-offset: 1px;
+}
+
+/* ---- Footer ---- */
+body.state-intro .footer-note {
+  margin: calc(var(--k) * 10) 0 0;
+  padding: 4px 0 2px;
+  gap: 4px 0.6em;
+  color: var(--hb-cream);
+  font-family: var(--sans);
+  font-size: clamp(9px, 2.8vw, 11.5px);
+  font-weight: 700;
+  letter-spacing: 0.16em;
+  flex-shrink: 0;
+}
+
+/* Very narrow phones: keep the header on one line without overlap */
+@media (max-width: 360px) {
+}
+
+/* Landscape / very short screens: tighten the top spacing */
+@media (max-height: 520px) {
+  body.state-intro .intro-logo-wrap { margin-top: 8px; }
+  body.state-intro .intro-tagline { margin-top: 6px; }
+}
+
+
+/* =========================================================================
+   HOLY BROAST — Gameplay screen
+   Dark rounded arena card with a gold hairline; Score | Pause | Misses inside its top edge;
+   the playfield fills the rest of the card. Visual only: the bucket size, catch geometry and
+   all game logic are unchanged (app.js still measures #game-play-area).
+   ========================================================================= */
+body.state-playing {
+  --gp-gold-line: rgba(233, 182, 62, 0.5);
+  --gp-gold-soft: rgba(233, 182, 62, 0.28);
+  --gp-card-top: #3c2526;
+  --gp-card-mid: #2f1d1e;
+  --gp-card-bottom: #251516;
+  background:
+    radial-gradient(ellipse 90% 60% at 50% 40%, #d60c13 0%, rgba(214, 12, 19, 0) 70%),
+    linear-gradient(180deg, #c8080e 0%, #c3070d 60%, #ad060b 100%);
+}
+
+body.state-playing .page-wrap {
+  gap: 0;
+  padding: max(14px, env(safe-area-inset-top)) max(14px, env(safe-area-inset-right)) max(8px, env(safe-area-inset-bottom)) max(14px, env(safe-area-inset-left));
+}
+
+/* ---- Shared header on every screen: player pill with yellow initial badge, Home + Log out pills ----
+   ("body .page-wrap" keeps these ahead of the older per-screen header rules) */
+body .page-wrap .player-nav {
+  margin-bottom: 0;
+  gap: 8px;
+  font-family: var(--sans);
+  color: var(--mozon-soft-white);
+}
+
+body .page-wrap .player-nav-identity,
+body .page-wrap .player-nav-link {
+  min-height: 34px;
+  padding: 0 clamp(9px, 3vw, 13px);
+  background: linear-gradient(180deg, rgba(255, 253, 245, 0.14) 0%, rgba(255, 253, 245, 0.03) 100%);
+  border: 1px solid rgba(255, 253, 245, 0.36);
+  border-radius: var(--radius-pill);
+  box-shadow: 0 4px 12px rgba(90, 0, 4, 0.18), inset 0 1px 0 rgba(255, 253, 245, 0.1);
+  color: var(--mozon-soft-white);
+  font: 600 clamp(11px, 3.2vw, 12.5px)/1 var(--sans);
+  letter-spacing: 0.01em;
+  text-transform: none;
+  box-sizing: border-box;
+}
+
+body .page-wrap .player-nav-identity {
+  flex: 0 1 auto;
+  min-width: 0;
+  gap: 6px;
+  padding-left: 5px;
+  background: linear-gradient(180deg, rgba(80, 0, 4, 0.35) 0%, rgba(80, 0, 4, 0.18) 100%);
+  border-color: rgba(255, 253, 245, 0.22);
+}
+
+body .page-wrap .player-nav-user-icon { display: none; }
+body .page-wrap .player-nav-label { font-weight: 600; opacity: 0.85; }
+body .page-wrap .player-nav-name { font-weight: 800; max-width: none; min-width: 0; color: var(--mozon-soft-white); }
+body .page-wrap .player-nav-link { gap: 6px; }
+body .page-wrap .player-nav-actions { gap: 8px; }
+
+/* The offer screen sits in an inset frame (less width): drop the "Player:" label on phones so the name fits */
+@media (max-width: 440px) {
+  body.state-revealed .page-wrap .player-nav-label { display: none; }
+}
+
+body .page-wrap .player-nav-link:active { transform: translateY(1px); }
+
+body .page-wrap .player-nav-link:hover {
+  background: linear-gradient(180deg, rgba(255, 253, 245, 0.24) 0%, rgba(255, 253, 245, 0.08) 100%);
+  border-color: rgba(255, 253, 245, 0.7);
+}
+
+.player-nav-avatar { display: none; }
+
+body .page-wrap .player-nav-avatar {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  flex-shrink: 0;
+  width: 24px;
+  height: 24px;
+  border-radius: 50%;
+  background: linear-gradient(180deg, #fff35a 0%, #f2cf0c 100%);
+  color: var(--mozon-red-deep);
+  font: 900 12px/1 var(--font-display);
+  box-shadow: 0 1px 3px rgba(80, 0, 3, 0.35);
+}
+
+/* ---- Logo with thin gold rules on both sides ---- */
+body.state-playing .brand-header {
+  width: 100%;
+  gap: 14px;
+  margin: 10px 0 12px;
+}
+
+body.state-playing .brand-header::before,
+body.state-playing .brand-header::after {
+  content: "";
+  flex: 1 1 0;
+  max-width: 120px;
+  height: 1px;
+  background: linear-gradient(90deg, rgba(233, 182, 62, 0), var(--gp-gold-line));
+}
+
+body.state-playing .brand-header::after {
+  background: linear-gradient(90deg, var(--gp-gold-line), rgba(233, 182, 62, 0));
+}
+
+body.state-playing .brand-logo {
+  height: clamp(36px, 5.2vh, 46px);
+  max-width: 140px;
+}
+
+/* ---- Arena card ---- */
+body.state-playing .game-view-playing {
+  position: relative;
+  padding: 12px 12px 0;
+  background:
+    radial-gradient(ellipse 80% 40% at 50% 0%, rgba(255, 253, 245, 0.06), rgba(255, 253, 245, 0) 70%),
+    linear-gradient(180deg, var(--gp-card-top) 0%, var(--gp-card-mid) 50%, var(--gp-card-bottom) 100%);
+  border: 1px solid var(--gp-gold-line);
+  border-radius: 24px;
+  box-shadow:
+    0 18px 40px rgba(60, 0, 3, 0.38),
+    inset 0 1px 0 rgba(255, 253, 245, 0.06);
+  overflow: hidden;
+  box-sizing: border-box;
+}
+
+/* HUD: Score (left) | Pause (centre) | Misses (right) */
+body.state-playing .game-hud {
+  display: grid;
+  grid-template-columns: 1fr auto 1fr;
+  align-items: center;
+  gap: 8px;
+  padding: 0;
+  border-bottom: 0;
+  position: relative;
+  z-index: 9;
+}
+
+body.state-playing .hud-center-title { display: none; }
+body.state-playing .hud-right-group { display: contents; }
+
+body.state-playing .hud-score,
+body.state-playing .hud-misses {
+  grid-row: 1;
+  height: auto;
+  min-width: 0;
+  min-height: 52px;
+  padding: 8px 12px;
+  flex-direction: column;
+  align-items: flex-start;
+  justify-content: center;
+  gap: 4px;
+  background: rgba(20, 8, 9, 0.35);
+  border: 1px solid var(--gp-gold-soft);
+  border-radius: 14px;
+  box-shadow: inset 0 1px 0 rgba(255, 253, 245, 0.05);
+}
+
+body.state-playing .hud-score {
+  grid-column: 1;
+  justify-self: start;
+  min-width: 66px;
+}
+
+body.state-playing .hud-misses {
+  grid-column: 3;
+  justify-self: end;
+  min-width: 106px;
+}
+
+body.state-playing .hud-label {
+  color: rgba(255, 253, 245, 0.62);
+  font-size: 9px;
+  font-weight: 800;
+  letter-spacing: 0.16em;
+  line-height: 1;
+}
+
+body.state-playing .hud-score .hud-label { color: rgba(255, 253, 245, 0.62); }
+
+body.state-playing .hud-score .hud-value {
+  color: var(--mozon-yellow);
+  font-size: 24px;
+  font-weight: 900;
+  line-height: 1;
+  transform-origin: left center;
+}
+
+body.state-playing .hud-misses-row {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 10px;
+  width: 100%;
+}
+
+body.state-playing .hud-misses .hud-value {
+  color: var(--mozon-soft-white);
+  font-size: 14px;
+  font-weight: 800;
+  line-height: 1;
+}
+
+body.state-playing .hud-miss-dots {
+  display: flex;
+  gap: 5px;
+}
+
+body.state-playing .hud-miss-dots i {
+  display: block;
+  width: 11px;
+  height: 11px;
+  border-radius: 50%;
+  border: 1.5px solid rgba(255, 253, 245, 0.55);
+  box-sizing: border-box;
+  transition: background 0.2s ease, border-color 0.2s ease, transform 0.2s ease;
+}
+
+body.state-playing .hud-miss-dots i.is-missed {
+  background: #ff4d4d;
+  border-color: #ff4d4d;
+  box-shadow: 0 0 6px rgba(255, 77, 77, 0.55);
+  transform: scale(1.05);
+}
+
+body.state-playing .hud-misses.is-warning {
+  background: rgba(255, 77, 77, 0.12);
+  border-color: rgba(255, 77, 77, 0.6);
+}
+
+body.state-playing .hud-pause-btn {
+  grid-column: 2;
+  grid-row: 1;
+  height: 34px;
+  padding: 0 16px;
+  gap: 7px;
+  background: linear-gradient(180deg, rgba(255, 253, 245, 0.16) 0%, rgba(255, 253, 245, 0.07) 100%);
+  border: 1px solid rgba(255, 253, 245, 0.3);
+  border-radius: var(--radius-pill);
+  color: var(--mozon-soft-white);
+  font-size: 11px;
+  font-weight: 800;
+  letter-spacing: 0.12em;
+}
+
+body.state-playing .hud-pause-btn:hover {
+  background: linear-gradient(180deg, rgba(255, 253, 245, 0.24) 0%, rgba(255, 253, 245, 0.12) 100%);
+  border-color: rgba(255, 253, 245, 0.55);
+}
+
+body.state-playing .hud-pause-btn .pause-bars-icon { font-size: 8px; }
+
+/* Combo strip and 4-miss banner float over the arena, so the playfield never resizes mid-round */
+body.state-playing .hud-enhancements-strip,
+body.state-playing .hud-miss-warning {
+  position: absolute;
+  top: 74px;
+  left: 0;
+  right: 0;
+  width: max-content;
+  max-width: calc(100% - 24px);
+  margin: 0 auto;
+  z-index: 9;
+}
+
+body.state-playing .hud-miss-warning {
+  background: rgba(255, 77, 77, 0.16);
+  border-color: rgba(255, 77, 77, 0.55);
+  color: var(--mozon-soft-white);
+}
+
+body.state-playing .hud-enhancements-strip + .hud-miss-warning { top: 108px; }
+
+/* Playfield: transparent, full card width, bucket rests on the card's bottom edge */
+body.state-playing .game-play-area {
+  flex: 1 1 auto;
+  min-height: 240px;
+  margin: 6px -12px 0;
+  width: calc(100% + 24px);
+  align-self: stretch;
+  background: transparent;
+  border: 0;
+  border-radius: 0;
+}
+
+/* Catch guide: dashed gold line (still exactly the real catching width and height) */
+body.state-playing .catch-zone-line {
+  top: -1px;
+  height: 2px;
+  border-radius: 0;
+  background: repeating-linear-gradient(90deg, rgba(240, 196, 48, 0.8) 0 8px, rgba(240, 196, 48, 0) 8px 14px);
+}
+
+body.state-playing .catch-zone-glow { opacity: 0.5; }
+
+/* ---- Footer: muted cream with yellow separators ---- */
+body.state-playing .footer-note {
+  margin-top: 10px;
+  padding: 2px 0;
+  color: rgba(255, 238, 214, 0.78);
+  font-size: clamp(8.5px, 2.5vw, 10.5px);
+  font-weight: 700;
+  letter-spacing: 0.14em;
+}
+
+body.state-playing .footer-dot { color: var(--mozon-yellow); }
+
+/* Narrow phones: keep the header on one line */
+@media (max-width: 360px) {
+  body .page-wrap .player-nav-label { display: none; }
+  body .page-wrap .player-nav-link .player-nav-icon { display: none; }
+  body.state-playing .hud-misses { min-width: 96px; }
+}
+
+
+/* TEMPORARY: footer hidden on every screen. Delete this rule to bring it back.
+   (Specificity beats the per-screen "display: flex !important" footer rules.) */
+html body .page-wrap > .footer-note {
+  display: none !important;
 }

@@ -404,6 +404,27 @@
   const playerNavHome = document.getElementById("player-nav-home");
   const introFallingFood = document.getElementById("intro-falling-food");
 
+  // Home screen: one broast piece at a time drops into the bucket. The single falling element is
+  // invisible at the end of each animation cycle, so the next piece's image is swapped in then.
+  (function setupIntroFallingSequence() {
+    const dropWrap = document.getElementById("intro-falling-food-wrap");
+    const dropImg = dropWrap && dropWrap.querySelector(".intro-falling-plate");
+    if (!dropWrap || !dropImg) return;
+    const pieces = [
+      "assets/images/broast/drumstick.png",
+      "assets/images/broast/chicken-piece.png",
+      "assets/images/broast/central-wing.png",
+      "assets/images/broast/thigh.png",
+      "assets/images/broast/lower-left-wing.png"
+    ];
+    pieces.forEach((src) => { const img = new Image(); img.src = src; }); // preload: no flash on swap
+    let pieceIndex = 0;
+    dropWrap.addEventListener("animationiteration", () => {
+      pieceIndex = (pieceIndex + 1) % pieces.length;
+      dropImg.src = pieces[pieceIndex];
+    });
+  })();
+
   let isSavingPlayerName = false;
   let playerNameFeedbackTimer = null;
 
@@ -798,6 +819,8 @@
     if (playerChipName) playerChipName.textContent = name;
     if (playerNavName) playerNavName.textContent = name;
     if (playerNameInput) playerNameInput.value = name;
+    const navAvatar = document.getElementById("player-nav-avatar");
+    if (navAvatar) navAvatar.textContent = (String(name || "").trim().charAt(0) || "M").toUpperCase();
   }
 
   function openLeaderboard() {
@@ -1102,6 +1125,33 @@
   let GAME_FEATURES = Object.assign({}, DEFAULT_GAME_FEATURES, (typeof window !== "undefined" && window.GAME_FEATURES) || {});
   let GAME_CONFIG = Object.assign({}, DEFAULT_GAME_CONFIG, (typeof window !== "undefined" && window.GAME_CONFIG) || {});
 
+  // Broast catch rule (>= 50% of the piece's area over the catching area). The shared implementation
+  // lives in game_config.js; this identical fallback keeps catching working if an older cached
+  // game_config.js without it is served.
+  const evaluateBroastCatch = (typeof window !== "undefined" && typeof window.evaluateBroastCatch === "function")
+    ? window.evaluateBroastCatch
+    : function (piece, zone, threshold = 0.5) {
+      const area = piece.w * piece.h;
+      const overlapW = Math.max(0, Math.min(piece.x + piece.w / 2, zone.right) - Math.max(piece.x - piece.w / 2, zone.left));
+      const overlapH = Math.max(0, Math.min(piece.y + piece.h / 2, zone.bottom) - Math.max(piece.y - piece.h / 2, zone.top));
+      const ratio = area > 0 ? (overlapW * overlapH) / area : 0;
+      if (threshold > 0 ? ratio >= threshold - 1e-9 : ratio > 0) return { result: "catch", ratio };
+      if (piece.y - piece.h / 2 >= zone.top) return { result: "miss", ratio };
+      return { result: "pending", ratio };
+    };
+
+  // Score-based difficulty (game_config.js). The fallback keeps the fixed normal pacing.
+  const getDifficulty = (typeof window !== "undefined" && typeof window.getDifficulty === "function")
+    ? window.getDifficulty
+    : function (_score, isMobile) {
+      return {
+        speed: 1,
+        spawnMin: GAME_CONFIG.minSpawnInterval,
+        spawnMax: GAME_CONFIG.maxSpawnInterval,
+        maxPieces: isMobile ? GAME_CONFIG.maxConcurrentFoodMobile : GAME_CONFIG.maxConcurrentFoodDesktop
+      };
+    };
+
   /**
    * MOZON falling broast pieces (visual only — every piece scores as normal food).
    * Official transparent PNGs in assets/images/broast/; rendered with object-fit: contain
@@ -1145,12 +1195,17 @@
     }
   ];
 
-  // Warm the cache for the broast sprites (some are ~2 MB) so the first pieces never fall as blank boxes.
+  // Download AND decode the broast sprites (1536x1024 PNGs, up to ~2.7 MB) off the main thread before
+  // play. The images are kept referenced so the decoded bitmaps stay cached; otherwise the first time
+  // each sprite appears its decode stalls a frame (measured: a ~430 ms hitch early in the round).
+  const decodedFoodSprites = [];
   if (typeof Image !== "undefined") {
     FOOD_TYPES.forEach((food) => {
       const img = new Image();
       img.decoding = "async";
       img.src = food.image;
+      decodedFoodSprites.push(img);
+      if (typeof img.decode === "function") img.decode().catch(() => {});
     });
   }
 
@@ -1159,6 +1214,28 @@
   let roundStartTime = 0;
   const MAX_MISSES = 5;
   let score = 0;
+  // 100 PTS REACHED! popup: shown at most once per round
+  const MILESTONE_SCORE = 100;
+  const milestonePopupEl = document.getElementById("milestone-popup");
+  let milestoneShown = false;
+  let milestoneTimer = null;
+
+  function hideMilestonePopup() {
+    if (milestoneTimer) { clearTimeout(milestoneTimer); milestoneTimer = null; }
+    if (milestonePopupEl) { milestonePopupEl.classList.remove("is-showing"); milestonePopupEl.hidden = true; }
+  }
+
+  // Called after every score gain; the round keeps running underneath (no pause, no input block)
+  function maybeShowMilestonePopup() {
+    if (milestoneShown || score < MILESTONE_SCORE || gameState !== "playing") return;
+    milestoneShown = true;
+    if (!milestonePopupEl) return;
+    hideMilestonePopup();
+    milestonePopupEl.hidden = false;
+    void milestonePopupEl.offsetWidth; // restart the animation
+    milestonePopupEl.classList.add("is-showing");
+    milestoneTimer = setTimeout(hideMilestonePopup, 2000);
+  }
   let missedCount = 0;
   let gameAnimId = null;
   let lastFrameTime = 0;
@@ -1207,23 +1284,48 @@
   function updateEnhancementsHUD(justBumpedCombo = false) {
     const isComboActive = Boolean(GAME_FEATURES.comboCatch && consecutiveCatches >= (GAME_CONFIG.comboActivationCount || 5));
 
+    // Written only when a value actually changes (this runs on every catch and miss)
     if (hudEnhancementsStrip) {
-      hudEnhancementsStrip.style.display = isComboActive ? "flex" : "none";
+      setStyleIfChanged(hudEnhancementsStrip, "display", isComboActive ? "flex" : "none");
     }
 
     if (hudComboEl && hudComboValEl) {
       if (isComboActive) {
-        hudComboEl.style.display = "inline-flex";
-        hudComboValEl.textContent = `x${GAME_CONFIG.comboMultiplier || 2}`;
+        setStyleIfChanged(hudComboEl, "display", "inline-flex");
+        const comboText = `x${GAME_CONFIG.comboMultiplier || 2}`;
+        if (hudComboValEl.textContent !== comboText) hudComboValEl.textContent = comboText;
 
-        if (justBumpedCombo) {
-          hudComboEl.classList.remove("is-bumped");
-          void hudComboEl.offsetWidth;
-          hudComboEl.classList.add("is-bumped");
-        }
+        if (justBumpedCombo) restartClassAnimation(hudComboEl, "is-bumped");
       } else {
-        hudComboEl.style.display = "none";
+        setStyleIfChanged(hudComboEl, "display", "none");
       }
+    }
+  }
+
+  function setStyleIfChanged(el, prop, value) {
+    if (el.style[prop] !== value) el.style[prop] = value;
+  }
+
+  /**
+   * Replay a one-shot CSS animation without forcing a synchronous layout. The old pattern
+   * (remove class, read offsetWidth, add class) forced a full reflow mid-frame on every catch.
+   * Here the class is removed now and re-added on the next animation frame; the style pass in
+   * between ends the old animation, so the new one starts from the beginning (~1 frame later).
+   */
+  const pendingClassRestarts = new Map(); // element -> Set of classes to re-add next frame
+  let classRestartFrame = 0;
+  function restartClassAnimation(el, className) {
+    if (!el) return;
+    el.classList.remove(className);
+    let classes = pendingClassRestarts.get(el);
+    if (!classes) pendingClassRestarts.set(el, (classes = new Set()));
+    classes.add(className);
+    if (!classRestartFrame) {
+      classRestartFrame = requestAnimationFrame(() => {
+        classRestartFrame = 0;
+        pendingClassRestarts.forEach((set, target) => set.forEach((cls) => target.classList.add(cls)));
+        pendingClassRestarts.clear();
+      });
     }
   }
 
@@ -1257,10 +1359,31 @@
   const fallingItemsFront = document.getElementById("falling-items-front");
   const catchZoneEl = document.getElementById("catch-zone");
 
+  // Play-area height is cached instead of read from the DOM every frame (a per-frame clientHeight read
+  // after style writes forces a synchronous layout). Kept fresh by resize/scroll/pointerdown and by a
+  // ResizeObserver, which also catches HUD changes that resize the flexible play area.
+  let cachedAreaHeight = 0;
+  let playfieldMetricsCache = null; // see getPlayfieldMetrics()
+  let catchZoneGeometryKey = ""; // see updateCatchZone()
+  let lastBucketTransform = "";
+  let lastBucketAria = "";
   function updatePlayAreaRect() {
     if (gamePlayArea) {
       cachedPlayAreaRect = gamePlayArea.getBoundingClientRect();
+      cachedAreaHeight = gamePlayArea.clientHeight;
     }
+    playfieldMetricsCache = null;
+    catchZoneGeometryKey = ""; // re-place the catch-zone guide on the next bucket render
+  }
+  function getAreaHeight() {
+    if (!cachedAreaHeight && gamePlayArea) updatePlayAreaRect();
+    return cachedAreaHeight || (cachedPlayAreaRect && cachedPlayAreaRect.height) || 500;
+  }
+  if (gamePlayArea && typeof ResizeObserver === "function") {
+    new ResizeObserver(() => {
+      updatePlayAreaRect();
+      if (bucketRear || bucketFront) renderBucket();
+    }).observe(gamePlayArea);
   }
 
   /**
@@ -1276,7 +1399,14 @@
   };
 
   // Responsive sizes for the bucket box and the falling pieces
+  // Metrics depend only on the viewport width: computed once and reused (cleared on resize), instead
+  // of allocating a fresh object several times per frame.
   function getPlayfieldMetrics() {
+    if (playfieldMetricsCache) return playfieldMetricsCache;
+    playfieldMetricsCache = computePlayfieldMetrics();
+    return playfieldMetricsCache;
+  }
+  function computePlayfieldMetrics() {
     const width = window.innerWidth;
     const isMobile = width < 600;
     const isTablet = width >= 600 && width < 900;
@@ -1331,6 +1461,7 @@
 
     document.body.classList.remove("state-intro", "state-playing", "state-results", "state-revealed");
     document.body.classList.add(`state-${stateName}`);
+    document.documentElement.classList.toggle("is-playing-round", stateName === "playing"); // mobile scroll lock (styles.css)
     if (stateName === "intro") showIntroPanel("welcome", false);
 
     const pageWrap = document.querySelector(".page-wrap");
@@ -1364,18 +1495,28 @@
     const bucketTop = areaHeight - getBucketBottomOffset(metrics) - metrics.bucketHeight;
     return {
       rimY: bucketTop + BUCKET_SPRITE.rimY * metrics.bucketHeight,
-      openingHalf: BUCKET_SPRITE.openingHalf * metrics.bucketWidth
+      openingHalf: BUCKET_SPRITE.openingHalf * metrics.bucketWidth,
+      // Half-width of the area a broast piece only has to touch: the whole bucket, side walls included
+      bodyHalf: BUCKET_SPRITE.bodyHalf * metrics.bucketWidth,
+      // Depth of the catching area: from the rim line down to the bucket base
+      catchDepth: (BUCKET_SPRITE.baseY - BUCKET_SPRITE.rimY) * metrics.bucketHeight
     };
   }
 
   // Position the guide at the current bucket x (called on every bucket render, so it follows movement)
+  // Width and rim line change only with the layout, so they are written only then; the per-frame
+  // horizontal follow is a compositor-only transform (writing left every frame forced a layout pass).
   function updateCatchZone() {
     if (!catchZoneEl || !gamePlayArea) return;
-    const areaHeight = gamePlayArea.clientHeight || (cachedPlayAreaRect && cachedPlayAreaRect.height) || 500;
-    const g = getCatchGeometry(areaHeight, getPlayfieldMetrics());
-    catchZoneEl.style.left = `${(bucketX - g.openingHalf).toFixed(1)}px`;
-    catchZoneEl.style.width = `${(g.openingHalf * 2).toFixed(1)}px`;
-    catchZoneEl.style.top = `${g.rimY.toFixed(1)}px`;
+    const g = getCatchGeometry(getAreaHeight(), getPlayfieldMetrics());
+    const key = `${g.openingHalf.toFixed(1)}|${g.rimY.toFixed(1)}`;
+    if (key !== catchZoneGeometryKey) {
+      catchZoneGeometryKey = key;
+      catchZoneEl.style.left = "0px";
+      catchZoneEl.style.width = `${(g.openingHalf * 2).toFixed(1)}px`;
+      catchZoneEl.style.top = `${g.rimY.toFixed(1)}px`;
+    }
+    catchZoneEl.style.transform = `translate3d(${(bucketX - g.openingHalf).toFixed(2)}px, 0, 0)`;
   }
 
   // Bucket box offset so the visible base rests just above the arena floor (the sprite has transparent padding)
@@ -1402,17 +1543,24 @@
 
   // Draw both bucket layers at bucketX with a tilt that follows the movement (transform only, no layout)
   function renderBucket() {
-    updateCatchZone();
-    const tilt = Math.max(-7, Math.min(7, bucketVX / 90));
-    [bucketRear, bucketFront].forEach((b) => {
-      if (!b) return;
-      b.style.setProperty("--bucket-x", `${bucketX.toFixed(1)}px`);
-      b.style.setProperty("--bucket-tilt", `${tilt.toFixed(2)}deg`);
-    });
+    const tilt = Math.max(-6, Math.min(6, bucketVX / 110));
+    // Same transform as the stylesheet's translate3d(calc(var(--bucket-x) - 50%)) rotate(var(--bucket-tilt)),
+    // written directly: changing custom properties invalidated style for both layers and their children
+    // every frame. Skipped entirely while the bucket is at rest.
+    const transform = `translate3d(${bucketX.toFixed(2)}px, 0, 0) translateX(-50%) rotate(${tilt.toFixed(2)}deg)`;
+    if (transform !== lastBucketTransform || !catchZoneGeometryKey) {
+      lastBucketTransform = transform;
+      if (bucketRear) bucketRear.style.transform = transform;
+      if (bucketFront) bucketFront.style.transform = transform;
+      updateCatchZone();
+    }
     if (bucketFront && cachedPlayAreaRect && cachedPlayAreaRect.width > 0) {
       const { min, max } = getBucketBounds(cachedPlayAreaRect, getPlayfieldMetrics());
-      const pct = max > min ? Math.round(((bucketX - min) / (max - min)) * 100) : 50;
-      bucketFront.setAttribute("aria-valuenow", String(Math.max(0, Math.min(100, pct))));
+      const pct = String(Math.max(0, Math.min(100, max > min ? Math.round(((bucketX - min) / (max - min)) * 100) : 50)));
+      if (pct !== lastBucketAria) {
+        lastBucketAria = pct;
+        bucketFront.setAttribute("aria-valuenow", pct);
+      }
     }
   }
 
@@ -1453,12 +1601,12 @@
     targetBucketX = Math.max(min, Math.min(max, targetBucketX));
 
     const previousX = bucketX;
-    bucketX += (targetBucketX - bucketX) * (1 - Math.exp(-dt * 20));
-    if (Math.abs(targetBucketX - bucketX) < 0.2) bucketX = targetBucketX;
+    bucketX += (targetBucketX - bucketX) * (1 - Math.exp(-dt * 30)); // stays right under the finger, eased just enough to look smooth
+    if (Math.abs(targetBucketX - bucketX) < 0.1) bucketX = targetBucketX;
     bucketX = Math.max(min, Math.min(max, bucketX));
 
     const instantVX = dt > 0 ? (bucketX - previousX) / dt : 0;
-    bucketVX += (instantVX - bucketVX) * Math.min(1, dt * 12);
+    bucketVX += (instantVX - bucketVX) * (1 - Math.exp(-dt * 8)); // frame-rate independent smoothing
     renderBucket();
   }
 
@@ -1596,10 +1744,18 @@
     return null;
   }
 
-  // Position a piece: translate the box, rotate only the image (labels stay level)
+  // Position a piece. Plain pieces get one combined transform on the box (translate, scale, then rotate
+  // about the box centre, which the image fills: visually identical to rotating the image), so each
+  // frame restyles one element per piece instead of two. Labelled pieces (Golden Broast) still rotate
+  // only the image, so the label stays level.
   function positionItem(item, scale = 1) {
-    item.el.style.transform = `translate3d(${(item.x - item.w / 2).toFixed(1)}px, ${(item.y - item.h / 2).toFixed(1)}px, 0)${scale !== 1 ? ` scale(${scale.toFixed(3)})` : ""}`;
-    if (item.img) item.img.style.transform = `rotate(${item.rot.toFixed(1)}deg)`;
+    const move = `translate3d(${(item.x - item.w / 2).toFixed(2)}px, ${(item.y - item.h / 2).toFixed(2)}px, 0)${scale !== 1 ? ` scale(${scale.toFixed(3)})` : ""}`;
+    if (item.rotateBox) {
+      item.el.style.transform = `${move} rotate(${item.rot.toFixed(2)}deg)`;
+    } else {
+      item.el.style.transform = move;
+      if (item.img) item.img.style.transform = `rotate(${item.rot.toFixed(2)}deg)`;
+    }
   }
 
   /**
@@ -1609,11 +1765,12 @@
   function spawnFoodItem(forceType = null) {
     if (!gamePlayArea || !fallingItemsLayer) return false;
     const metrics = getPlayfieldMetrics();
-    const maxAllowed = metrics.isMobile
-      ? GAME_CONFIG.maxConcurrentFoodMobile
-      : GAME_CONFIG.maxConcurrentFoodDesktop;
+    const difficulty = getDifficulty(score, metrics.isMobile);
 
-    if (!forceType && fallingItems.length >= maxAllowed) return false;
+    // Pieces still in play count toward the limit; a missed piece falling past the bucket does not
+    let activeCount = 0;
+    for (let i = 0; i < fallingItems.length; i++) if (!fallingItems[i].passedRim) activeCount++;
+    if (!forceType && activeCount >= difficulty.maxPieces) return false;
 
     if (!cachedPlayAreaRect || !cachedPlayAreaRect.width) updatePlayAreaRect();
     const rect = cachedPlayAreaRect;
@@ -1661,15 +1818,22 @@
       h = w / food.aspect;
     }
 
-    // Balanced speed: configured range, scaled to the arena height, with a gentle ramp over the round
+    // Fall speed: base range scaled to the arena height and by the score-based difficulty. Each piece
+    // keeps its speed once spawned, so a difficulty change only affects new pieces (no jumps).
     const minSpeed = metrics.isMobile ? GAME_CONFIG.minFallSpeedMobile : GAME_CONFIG.minFallSpeedDesktop;
     const maxSpeed = metrics.isMobile ? GAME_CONFIG.maxFallSpeedMobile : GAME_CONFIG.maxFallSpeedDesktop;
     const heightScale = Math.max(0.85, Math.min(1.3, rect.height / 560));
-    const elapsedSec = Math.max(0, (performance.now() - roundStartTime) / 1000);
-    const ramp = 1 + Math.min(0.2, elapsedSec * 0.004);
-    const vy = (minSpeed + Math.random() * (maxSpeed - minSpeed)) * heightScale * ramp * (isBomb ? 1.05 : 1);
+    const vy = (minSpeed + Math.random() * (maxSpeed - minSpeed)) * heightScale * difficulty.speed * (isBomb ? 1.05 : 1);
 
-    const swayAmp = isBomb ? 3 : 5 + Math.random() * 9;
+    // Tricky movement (only after 100 points, see DIFFICULTY_CURVE.tricky): a wide fast zigzag,
+    // or a surge that speeds the piece up part-way down. Bombs and forced spawns stay plain.
+    let trick = null;
+    if (!isBomb && !forceType && difficulty.tricky > 0 && Math.random() < difficulty.tricky) {
+      trick = Math.random() < 0.5 ? "zigzag" : "surge";
+    }
+    const swayAmp = isBomb ? 2
+      : trick === "zigzag" ? (metrics.isMobile ? 24 : 36) + Math.random() * (metrics.isMobile ? 12 : 20)
+      : 4 + Math.random() * 6;
     let x0 = findSpawnX(rect, w, swayAmp, vy);
     if (x0 === null) {
       if (!forceType) return null;
@@ -1706,15 +1870,19 @@
       vy,
       t: 0,
       rot: isBomb ? 0 : -30 + Math.random() * 60,
-      vr: isBomb ? 0 : (Math.random() < 0.5 ? -1 : 1) * (25 + Math.random() * 65),
+      vr: isBomb ? 0 : (Math.random() < 0.5 ? -1 : 1) * (15 + Math.random() * 35), // slow, calm spin
       swayAmp,
-      swayFreq: 1.1 + Math.random() * 0.9,
+      swayFreq: trick === "zigzag" ? 1.7 + Math.random() * 0.6 : 0.8 + Math.random() * 0.6,
+      surge: trick === "surge" ? 1.45 + Math.random() * 0.2 : 0, // speed multiplier reached after the surge point
+      surgeAt: 0.28 + Math.random() * 0.12, // share of the arena height where the surge starts
+      trick,
       swayPhase: Math.random() * Math.PI * 2,
       passedRim: false,
       caught: false,
       missed: false,
       isBomb,
       isGoldenMandi,
+      rotateBox: Boolean(img) && !isGoldenMandi,
       itemType: isBomb ? "bomb" : (isGoldenMandi ? "golden-mandi" : "normal")
     };
     positionItem(item);
@@ -1733,19 +1901,11 @@
     const catchCenterY = rimY - 14;
 
     // Catch zone flash (the guide is the same shape as the collision area)
-    if (catchZoneEl) {
-      catchZoneEl.classList.remove("is-caught");
-      void catchZoneEl.offsetWidth;
-      catchZoneEl.classList.add("is-caught");
-    }
+    restartClassAnimation(catchZoneEl, "is-caught");
 
     // Bucket dip feedback
-    [bucketRear, bucketFront].forEach((b) => {
-      if (!b) return;
-      b.classList.remove("is-caught-pulse");
-      void b.offsetWidth;
-      b.classList.add("is-caught-pulse");
-    });
+    restartClassAnimation(bucketRear, "is-caught-pulse");
+    restartClassAnimation(bucketFront, "is-caught-pulse");
 
     // 1. Handling Bomb Hazard Catch (-10 points, resets combo, no miss, no food count)
     if (item.isBomb) {
@@ -1775,6 +1935,7 @@
       const hitComboActivation = (consecutiveCatches === (GAME_CONFIG.comboActivationCount || 5));
       const scoring = getCatchScoring(item.itemType);
       score += scoring.awardedPoints;
+      maybeShowMilestonePopup();
 
       // Play sound
       if (item.isGoldenMandi) {
@@ -1826,9 +1987,7 @@
     // Update Live Score on HUD immediately with pop animation
     if (gameScoreEl) {
       gameScoreEl.textContent = String(score);
-      gameScoreEl.classList.remove("pop");
-      void gameScoreEl.offsetWidth;
-      gameScoreEl.classList.add("pop");
+      restartClassAnimation(gameScoreEl, "pop");
     }
 
     // Out of play immediately; the piece then slides to the centre and sinks behind the front wall
@@ -1852,7 +2011,7 @@
       s.y = s.sinkFromY + p * p * s.sinkDepth;
       s.rot += s.vr * 0.35 * dt;
       positionItem(s, 1 - 0.22 * p);
-      s.el.style.opacity = String(1 - Math.max(0, (p - 0.6) / 0.4));
+      if (p > 0.6) s.el.style.opacity = (1 - (p - 0.6) / 0.4).toFixed(3); // fade only in the last 40%
       if (p >= 1) {
         s.el.remove();
         sinkingItems.splice(i, 1);
@@ -1862,6 +2021,7 @@
 
   // Clear all falling and sinking items from DOM and memory
   function clearFallingItems() {
+    hideMilestonePopup();
     if (fallingItemsLayer) {
       fallingItemsLayer.innerHTML = "";
     }
@@ -1884,7 +2044,7 @@
 
     if (!cachedPlayAreaRect || !cachedPlayAreaRect.width) updatePlayAreaRect();
     const rect = cachedPlayAreaRect;
-    const areaHeight = gamePlayArea.clientHeight || rect.height || 500;
+    const areaHeight = getAreaHeight();
     const metrics = getPlayfieldMetrics();
 
     stepBucket(dt, rect, metrics);
@@ -1893,33 +2053,58 @@
     spawnCooldown -= dt;
     if (spawnCooldown <= 0) {
       const spawned = spawnFoodItem();
-      spawnCooldown = spawned === null
-        ? 0.12
-        : GAME_CONFIG.minSpawnInterval + Math.random() * (GAME_CONFIG.maxSpawnInterval - GAME_CONFIG.minSpawnInterval);
+      if (spawned === null) {
+        spawnCooldown = 0.12; // no clear position yet: retry shortly
+      } else {
+        const d = getDifficulty(score, metrics.isMobile);
+        spawnCooldown = d.spawnMin + Math.random() * (d.spawnMax - d.spawnMin);
+      }
     }
 
     // Rim line and opening width of the catch zone (shared with the on-screen guide)
-    const { rimY, openingHalf } = getCatchGeometry(areaHeight, metrics);
+    const { rimY, openingHalf, bodyHalf, catchDepth } = getCatchGeometry(areaHeight, metrics);
+    const catchZone = { left: bucketX - bodyHalf, right: bucketX + bodyHalf, top: rimY, bottom: rimY + catchDepth };
+    const overlapThreshold = Number.isFinite(GAME_CONFIG.catchOverlapThreshold) ? GAME_CONFIG.catchOverlapThreshold : 0;
 
     for (let i = fallingItems.length - 1; i >= 0; i--) {
       const item = fallingItems[i];
 
       const previousY = item.y;
       item.t += dt;
-      item.y += item.vy * dt;
+      // Soft entry: a new piece eases from 55% to full speed over its first ~0.35s instead of
+      // appearing at full speed; after that it falls at its constant speed.
+      const entryEase = Math.min(1, 0.55 + item.t * 1.3);
+      // Surge pieces speed up smoothly once past their surge point (over ~15% of the arena height)
+      let surgeBoost = 1;
+      if (item.surge > 1) {
+        const startY = areaHeight * item.surgeAt;
+        if (item.y > startY) surgeBoost = 1 + (item.surge - 1) * Math.min(1, (item.y - startY) / (areaHeight * 0.15));
+      }
+      item.y += item.vy * entryEase * surgeBoost * dt;
       item.x = item.x0 + Math.sin(item.swayPhase + item.t * item.swayFreq) * item.swayAmp;
       item.rot += item.vr * dt;
 
-      // Caught only when the piece's centre crosses the rim line inside the bucket opening
-      if (!item.passedRim && previousY < rimY && item.y >= rimY) {
-        if (Math.abs(item.x - bucketX) <= openingHalf) {
+      if (!item.passedRim) {
+        let decision = "pending";
+        if (item.isBomb) {
+          // Bombs (unchanged): decided once, when the centre crosses the rim line inside the opening
+          if (previousY < rimY && item.y >= rimY) decision = Math.abs(item.x - bucketX) <= openingHalf ? "catch" : "miss";
+        } else if (item.y + item.h / 2 > rimY) {
+          // Broast pieces: caught as soon as any part of the piece touches the bucket (full bucket
+          // width incl. side walls, rim line down to the base). Checked every frame while the piece
+          // crosses the rim; handleCatch removes it from play, so it can only ever score once.
+          decision = evaluateBroastCatch(item, catchZone, overlapThreshold).result;
+        }
+        if (decision === "catch") {
           handleCatch(item, i, rimY);
           continue;
         }
-        // Missed the opening: it can no longer be caught and falls past in front of the bucket
-        item.passedRim = true;
-        if (!item.isBomb) item.el.classList.add("is-missed");
-        if (fallingItemsFront) fallingItemsFront.appendChild(item.el);
+        if (decision === "miss") {
+          // Can no longer drop into the bucket: falls past in front of it to the normal miss handling
+          item.passedRim = true;
+          if (!item.isBomb) item.el.classList.add("is-missed");
+          if (fallingItemsFront) fallingItemsFront.appendChild(item.el);
+        }
       }
 
       positionItem(item);
@@ -1980,6 +2165,15 @@
   function updateMissesDisplay() {
     if (gameMissesEl) {
       gameMissesEl.textContent = `${missedCount}/${MAX_MISSES}`;
+    }
+    // Miss markers under the count: one per allowed miss, filled as pieces are missed
+    const missDots = document.getElementById("hud-miss-dots");
+    if (missDots) {
+      if (missDots.children.length !== MAX_MISSES) {
+        missDots.textContent = "";
+        for (let i = 0; i < MAX_MISSES; i++) missDots.appendChild(document.createElement("i"));
+      }
+      Array.from(missDots.children).forEach((dot, i) => dot.classList.toggle("is-missed", i < missedCount));
     }
     if (hudMissesEl) {
       if (missedCount >= 4) {
@@ -2148,6 +2342,8 @@
     // Reset game round state completely - zero score carryover
     gameState = "playing";
     score = 0;
+    milestoneShown = false;
+    hideMilestonePopup();
     missedCount = 0;
     consecutiveCatches = 0;
     foodCaughtCount = 0;
@@ -2253,6 +2449,7 @@
 
   // End of Round: Triggered immediately when player reaches 5 missed pieces
   function endGameLoss() {
+    hideMilestonePopup();
     stopDraggingBucket();
     isGamePaused = false;
     pauseStartTime = 0;
@@ -2934,7 +3131,11 @@
     claimModal.setAttribute("aria-hidden", "false");
 
     clearClaimErrors();
-    if (claimNameInput) claimNameInput.value = "";
+    // Prefill a name the player already saved (never the MozonGuest_ placeholder); they can still edit it.
+    if (claimNameInput) {
+      const known = String(playerDisplayName || "");
+      claimNameInput.value = /^MozonGuest_/i.test(known) ? "" : known;
+    }
 
     // Auto-focus the first field
     if (claimNameInput) {
@@ -3148,11 +3349,7 @@
       offerBadgeEl.style.display = "none";
     }
 
-    const congratsHeadingEl = document.getElementById("offer-congrats-heading");
-    if (congratsHeadingEl) {
-      congratsHeadingEl.textContent = "🎉 YOUR OFFER IS UNLOCKED!";
-    }
-
+    // Headline "YOUR OFFER IS / UNLOCKED!" is fixed two-line markup in index.html (second line in yellow)
     const congratsSubEl = document.getElementById("offer-congrats-sub");
     if (congratsSubEl) {
       congratsSubEl.textContent = "Enjoy your special reward!";
@@ -3160,9 +3357,26 @@
 
     const offerTitleEl = document.getElementById("offer-title");
     if (offerTitleEl && offer.title) {
-      offerTitleEl.textContent = offer.title;
+      // Two-tone hero: first word on its own line (white), the rest below it (yellow)
+      const words = String(offer.title).trim().split(/\s+/);
+      offerTitleEl.textContent = "";
+      const first = document.createElement("span");
+      first.className = "offer-title-line";
+      first.textContent = words[0];
+      offerTitleEl.appendChild(first);
+      if (words.length > 1) {
+        const rest = document.createElement("span");
+        rest.className = "offer-title-accent";
+        rest.textContent = words.slice(1).join(" ");
+        offerTitleEl.appendChild(rest);
+      }
     }
 
+    // Tagline under the hero offer (the offer's badge text, e.g. "YOUR BROAST REWARD")
+    const offerTaglineEl = document.querySelector("#offer-tagline span");
+    if (offerTaglineEl) {
+      offerTaglineEl.textContent = offer.badge || "YOUR BROAST REWARD";
+    }
     const offerDescEl = document.getElementById("offer-description");
     if (offerDescEl && offer.description) {
       offerDescEl.textContent = offer.description;
@@ -3343,6 +3557,7 @@
       }
 
       score = savedState.score;
+      milestoneShown = score >= MILESTONE_SCORE; // restored round already passed 100: don't show again
       missedCount = savedState.missedCount;
       foodCaughtCount = savedState.foodCaughtCount;
       consecutiveCatches = savedState.consecutiveCatches;
@@ -3388,7 +3603,13 @@
   if (unlockOfferBtn) {
     unlockOfferBtn.addEventListener("click", () => {
       trackEvent("cta_click", { target: "unlock_my_offer" });
-      submitOfferClaim();
+      // Always ask for the customer's name before the offer is revealed; the form submit saves the
+      // claim (with the name) to the database and then reveals the offer.
+      if (scoreVerification.status === "verified" && scoreVerification.verifiedScore >= 100) {
+        openClaimModal();
+      } else {
+        submitOfferClaim(); // shows the right verification / eligibility message
+      }
     });
   }
 

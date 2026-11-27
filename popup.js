@@ -48,7 +48,7 @@
 .sm-popup-backdrop.is-open{opacity:1}
 .sm-popup{position:relative;width:100%;max-width:400px;box-sizing:border-box;text-align:center;overflow:hidden;
   padding:28px clamp(18px,5vw,26px) 22px;border-radius:20px;color:rgba(43,23,23,.88);
-  font-family:"Manrope",-apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,sans-serif;
+  font-family:"Mosafin","Montserrat","Manrope",-apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,sans-serif;
   background:#FFFDF5;border:none;border-top:5px solid #E4141B;
   box-shadow:0 4px 10px rgba(43,23,23,.16),0 28px 64px rgba(43,23,23,.34);
   transform:translateY(14px) scale(.96);opacity:0;transition:transform .3s cubic-bezier(.2,.9,.25,1.1),opacity .22s ease}
@@ -58,11 +58,11 @@
 .sm-popup-icon svg{width:28px;height:28px}
 .sm-popup.is-danger .sm-popup-icon{color:#E4141B;background:rgba(228,20,27,.08)}
 .sm-popup.is-success .sm-popup-icon{color:#1F7A4D;background:rgba(31,122,77,.08)}
-.sm-popup-title{margin:0 0 8px;font-family:"Sora","Manrope",sans-serif;font-size:clamp(17px,4.6vw,19px);font-weight:800;letter-spacing:-.01em;line-height:1.3;color:#2B1717}
+.sm-popup-title{margin:0 0 8px;font-family:"Mosafin","Montserrat","Manrope",sans-serif;font-size:clamp(17px,4.6vw,19px);font-weight:800;letter-spacing:-.01em;line-height:1.3;color:#2B1717}
 .sm-popup-message{margin:0 auto;max-width:330px;font-size:clamp(13.5px,3.7vw,14.5px);line-height:1.55;font-weight:500;color:rgba(43,23,23,.72)}
 .sm-popup-actions{display:flex;gap:10px;justify-content:center;flex-wrap:wrap;margin-top:22px}
 .sm-popup-btn{flex:1 1 130px;max-width:180px;min-height:44px;padding:10px 18px;border-radius:999px;cursor:pointer;
-  font-family:"Sora","Manrope",sans-serif;font-size:13px;font-weight:800;line-height:1.2;letter-spacing:.06em;text-transform:uppercase;
+  font-family:"Mosafin","Montserrat","Manrope",sans-serif;font-size:13px;font-weight:800;line-height:1.2;letter-spacing:.06em;text-transform:uppercase;
   transition:transform .15s ease,background-color .18s ease,border-color .18s ease}
 .sm-popup-btn.is-primary{border:none;color:#A30E13;background:#F6ED08;box-shadow:inset 0 0 0 1.5px rgba(163,14,19,.35),0 4px 12px rgba(43,23,23,.16)}
 .sm-popup-btn.is-primary:hover{background:#FFF64D;transform:translateY(-1px)}

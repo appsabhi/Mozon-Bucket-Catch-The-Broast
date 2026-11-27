@@ -119,7 +119,8 @@ const DEV_TOOLS_ENABLED = !isProductionServer;
 // Everything after sign-in (game-session nonces, event-log score verification, rate limits,
 // duplicate protection, offer claims) is the unchanged production code path.
 // -----------------------------------------------------------------------------
-const DEMO_PLAYER_ENTRY_ENABLED = !isProductionServer && process.env.DEMO_PLAYER_ENTRY === "1";
+// On by default locally because MSG91's hCaptcha refuses localhost, so OTP cannot be sent there.
+const DEMO_PLAYER_ENTRY_ENABLED = !isProductionServer && process.env.DEMO_PLAYER_ENTRY !== "0";
 const DEMO_SESSION_MARKER = "demo";
 const DEMO_PLAYER_ID_PREFIX = "demo_";
 const DEMO_SESSION_TTL_MS = 12 * 60 * 60 * 1000;
@@ -1966,7 +1967,9 @@ async function handleRequest(req, res) {
   // 3. PUBLIC API: POST /api/offers/claim (Claim Offer for Score 100+)
   // -------------------------------------------------------------------------
   if (pathname === "/api/offers/claim" && method === "POST") {
-    if (await isDemoPlayerRequest(req)) return sendJson(res, 403, { success: false, message: "Offers are available to verified customers only." });
+    // Demo players may claim only on a local server with demo entry on (the documented demo
+    // flow); a production server already refuses demo sessions, and this refuses them too.
+    if (!DEMO_PLAYER_ENTRY_ENABLED && await isDemoPlayerRequest(req)) return sendJson(res, 403, { success: false, message: "Offers are available to verified customers only." });
     if (!isSameOriginRequest(req)) return sendJson(res, 403, { success: false, message: "Request origin rejected." });
     const authenticatedPlayer = await getPlayerSession(req);
     if (!authenticatedPlayer) return sendJson(res, 401, { success: false, message: "Please sign in to continue." });
@@ -1977,6 +1980,10 @@ async function handleRequest(req, res) {
 
       if (!gameSessionId || typeof gameSessionId !== "string") {
         return sendJson(res, 400, { success: false, message: "Missing or invalid game session identifier." });
+      }
+      if (fullName !== undefined && fullName !== null &&
+          (typeof fullName !== "string" || sanitizeString(fullName, 64).length < 2)) {
+        return sendJson(res, 400, { success: false, message: "Please enter your full name (2-64 characters)." });
       }
       const rawMobile = `+${authenticatedPlayer.mobile_number}`;
       const cleanEmail = null;
@@ -2039,18 +2046,19 @@ async function handleRequest(req, res) {
           throw new Error("Authenticated player profile is missing.");
         }
 
-        let cleanName = sanitizeString(player.profile_name || "", 64);
+        // The name entered on the claim form (shown before every reveal) wins and is saved to the
+        // profile; without one, fall back to the saved profile name, or ask for a name (428).
+        const savedName = sanitizeString(player.profile_name || "", 64);
+        const submittedName = sanitizeString(typeof fullName === "string" ? fullName : "", 64);
+        let cleanName = submittedName.length >= 2 ? submittedName : savedName;
         if (cleanName.length < 2) {
-          const submittedName = sanitizeString(fullName, 64);
-          if (submittedName.length < 2) {
-            return {
-              error: 428,
-              code: "player_name_required",
-              message: "Please enter your name to claim this offer."
-            };
-          }
-
-          cleanName = submittedName;
+          return {
+            error: 428,
+            code: "player_name_required",
+            message: "Please enter your name to claim this offer."
+          };
+        }
+        if (cleanName !== savedName) {
           await tx.query(`
             UPDATE players
             SET profile_name = $1, display_name = $1, updated_at = $2
@@ -2139,7 +2147,9 @@ async function handleRequest(req, res) {
   // 4. PUBLIC API: GET /api/offers/claim (Retrieve Existing Claim for Session)
   // -------------------------------------------------------------------------
   if (pathname === "/api/offers/claim" && method === "GET") {
-    if (await isDemoPlayerRequest(req)) return sendJson(res, 403, { success: false, message: "Offers are available to verified customers only." });
+    // Demo players may claim only on a local server with demo entry on (the documented demo
+    // flow); a production server already refuses demo sessions, and this refuses them too.
+    if (!DEMO_PLAYER_ENTRY_ENABLED && await isDemoPlayerRequest(req)) return sendJson(res, 403, { success: false, message: "Offers are available to verified customers only." });
     const authenticatedPlayer = await getPlayerSession(req);
     if (!authenticatedPlayer) return sendJson(res, 401, { success: false, message: "Please sign in to continue." });
     try {

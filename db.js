@@ -45,8 +45,70 @@ const DATABASE_URL = process.env.NODE_ENV === 'test'
 let pool = null;
 let initialization = null;
 
+const MAX_STARTUP_ATTEMPTS = 3;
+const STARTUP_RETRY_DELAY_MS = 1500;
+
+const NON_RETRYABLE_PG_CODES = new Set([
+  '28P01', // invalid_password
+  '28000', // invalid_authorization_specification
+  '3D000', // invalid_catalog_name
+  '42501', // insufficient_privilege
+  '08P01'  // protocol_violation
+]);
+
+const TRANSIENT_ERROR_CODES = new Set([
+  'ETIMEDOUT',
+  'ECONNRESET',
+  'ECONNREFUSED',
+  'EPIPE',
+  'ENETUNREACH',
+  'EHOSTUNREACH',
+  'EAI_AGAIN',
+  '57P01', // admin_shutdown
+  '57P02', // crash_shutdown
+  '57P03', // cannot_connect_now
+  '08001', // sqlclient_unable_to_establish_sqlconnection
+  '08006'  // connection_failure
+]);
+
+function getErrorCode(error) {
+  return (error && (error.code || (error.cause && error.cause.code))) || '';
+}
+
+function getSafeErrorReason(error) {
+  const code = getErrorCode(error);
+  if (code) return code;
+  const msg = (error && error.message) || '';
+  const causeMsg = (error && error.cause && error.cause.message) || '';
+  if (/timeout/i.test(msg) || /timeout/i.test(causeMsg)) return 'CONNECTION_TIMEOUT';
+  if (/terminated unexpectedly/i.test(msg) || /terminated unexpectedly/i.test(causeMsg)) return 'CONNECTION_TERMINATED';
+  return 'TRANSIENT_CONNECTION_ERROR';
+}
+
+function isTransientStartupError(error) {
+  if (!error) return false;
+  const code = getErrorCode(error);
+  if (NON_RETRYABLE_PG_CODES.has(code)) return false;
+
+  const combinedMessage = `${error.message || ''} ${(error.cause && error.cause.message) || ''}`;
+  if (/password authentication failed|authentication failed/i.test(combinedMessage)) {
+    return false;
+  }
+
+  if (TRANSIENT_ERROR_CODES.has(code)) return true;
+  if (/connection terminated due to connection timeout|connection terminated unexpectedly|timeout expired/i.test(combinedMessage)) {
+    return true;
+  }
+
+  return false;
+}
+
+function sleep(ms) {
+  return new Promise(resolve => setTimeout(resolve, ms));
+}
+
 function createSafeDatabaseError(error, phase) {
-  const code = (error && (error.code || (error.cause && error.cause.code))) || 'DATABASE_ERROR';
+  const code = getErrorCode(error) || 'DATABASE_ERROR';
   const message = code === 'ENOTFOUND'
     ? 'Neon PostgreSQL hostname could not be resolved. Check the current Neon endpoint in DATABASE_URL and the machine DNS/network.'
     : `Neon PostgreSQL ${phase} failed (${code}). Check DATABASE_URL, network access, and database availability.`;
@@ -83,7 +145,7 @@ function getPoolConfig(connectionString) {
     ssl,
     max: 10,
     idleTimeoutMillis: 30000,
-    connectionTimeoutMillis: 8000,
+    connectionTimeoutMillis: 25000,
     application_name: 'soofi-mandi-catch-the-feast'
   };
 }
@@ -112,22 +174,42 @@ async function initializePostgres() {
       : 'DATABASE_URL is required for Neon PostgreSQL in every environment.');
   }
 
-  try {
-    const config = getPoolConfig(DATABASE_URL);
-    pool = new Pool(config);
-    const client = await pool.connect();
+  const config = getPoolConfig(DATABASE_URL);
+
+  for (let attempt = 1; attempt <= MAX_STARTUP_ATTEMPTS; attempt++) {
+    let client;
     try {
+      pool = new Pool(config);
+      client = await pool.connect();
       await client.query('SELECT 1');
+      if (attempt > 1) {
+        console.log(`Neon PostgreSQL connection established on attempt ${attempt}/${MAX_STARTUP_ATTEMPTS}.`);
+      }
       await runMigrations(client);
+      return;
+    } catch (error) {
+      if (client) {
+        client.release(true);
+        client = null;
+      }
+      if (pool) {
+        await pool.end().catch(() => {});
+        pool = null;
+      }
+
+      if (attempt < MAX_STARTUP_ATTEMPTS && isTransientStartupError(error)) {
+        const reason = getSafeErrorReason(error);
+        console.warn(`Neon PostgreSQL startup connection attempt ${attempt}/${MAX_STARTUP_ATTEMPTS} failed (${reason}); retrying in ${STARTUP_RETRY_DELAY_MS}ms...`);
+        await sleep(STARTUP_RETRY_DELAY_MS);
+        continue;
+      }
+
+      throw createSafeDatabaseError(error, 'initialization');
     } finally {
-      client.release();
+      if (client) {
+        client.release();
+      }
     }
-  } catch (error) {
-    if (pool) {
-      await pool.end().catch(() => {});
-      pool = null;
-    }
-    throw createSafeDatabaseError(error, 'initialization');
   }
 }
 

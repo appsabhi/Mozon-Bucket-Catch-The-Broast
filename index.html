@@ -105,12 +105,14 @@
       <!-- Player Navigation (rendered only for signed-in players; .page-wrap is hidden until authenticated) -->
       <nav class="player-nav" id="player-nav" aria-label="Player navigation">
         <span class="player-nav-identity" title="Signed-in player">
+          <span class="player-nav-avatar" id="player-nav-avatar" aria-hidden="true">M</span>
+          <svg class="player-nav-user-icon" viewBox="0 0 24 24" width="13" height="13" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true" focusable="false"><circle cx="12" cy="8" r="4"/><path d="M4 21c0-4.4 3.6-7 8-7s8 2.6 8 7"/></svg>
           <span class="player-nav-label">Player:</span>
           <span class="player-nav-name" id="player-nav-name">MozonGuest</span>
         </span>
         <span class="player-nav-actions">
-          <a href="/" class="player-nav-link" id="player-nav-home">Home</a>
-          <button type="button" class="player-nav-link player-nav-logout" id="player-logout-btn">Log out</button>
+          <a href="/" class="player-nav-link" id="player-nav-home"><img src="assets/images/icons/home.png" class="player-nav-icon" width="14" height="14" alt="" aria-hidden="true"><span>Home</span></a>
+          <button type="button" class="player-nav-link player-nav-logout" id="player-logout-btn"><img src="assets/images/icons/logout.png" class="player-nav-icon" width="14" height="14" alt="" aria-hidden="true"><span>Log out</span></button>
         </span>
       </nav>
 
@@ -134,15 +136,17 @@
 
               <div class="front-centre">
                 <h1 class="intro-title" id="headline">
-                  <span class="intro-title-line">Bucket Catch</span>
-                  <span class="intro-title-line intro-title-accent">The Broast</span>
+                  <span class="intro-title-line">HOLY</span>
+                  <span class="intro-title-line intro-title-accent">BROAST!</span>
                 </h1>
 
-                <!-- Hero: the official bucket with real broast pieces around it; a drumstick drops in -->
+                <p class="intro-tagline">It's Raining Chicken. Catch 'Em All! <span class="intro-tagline-emoji" aria-hidden="true">🍗</span></p>
+
+                <!-- Hero: the official bucket on a yellow disc inside a deep red ring, real broast pieces floating around it -->
                 <div class="intro-hero" aria-hidden="true">
                   <div class="intro-hero-disc"></div>
+                  <img src="assets/images/broast/drumstick.png" alt="" class="intro-piece intro-piece--drumstick">
                   <img src="assets/images/broast/central-wing.png" alt="" class="intro-piece intro-piece--wing">
-                  <img src="assets/images/broast/chicken-piece.png" alt="" class="intro-piece intro-piece--piece">
                   <img src="assets/images/broast/lower-left-wing.png" alt="" class="intro-piece intro-piece--lower-wing">
                   <img src="assets/images/broast/thigh.png" alt="" class="intro-piece intro-piece--thigh">
                   <div class="intro-bucket-wrap" id="intro-bucket-wrap">
@@ -166,6 +170,13 @@
                       <path d="M6.3 3.8a1.2 1.2 0 0 0-1.8 1v10.4a1.2 1.2 0 0 0 1.8 1l8.5-5.2a1.2 1.2 0 0 0 0-2L6.3 3.8z"/>
                     </svg>
                   </button>
+
+                  <!-- Player pill (mobile only; the header pill is the one shown on desktop) -->
+                  <div class="intro-player-chip" id="intro-player-chip" title="Signed-in player">
+                    <span class="player-chip-label">Player:</span>
+                    <span class="player-chip-name" id="player-chip-display-name">MozonGuest</span>
+                    <button type="button" class="player-chip-edit-btn" id="player-chip-edit-btn" aria-label="Edit display name" title="Edit your display name">✎</button>
+                  </div>
 
                 </div>
               </div>
@@ -256,7 +267,7 @@
             <!-- Compact Status Bar Directly Above Playfield (Score, Misses & Pause, NO timer) -->
             <div class="game-hud">
               <div class="hud-pill hud-score" aria-label="Current score">
-                <span class="hud-label">SCORE:</span>
+                <span class="hud-label">SCORE</span>
                 <span class="hud-value" id="game-score">0</span>
               </div>
               <div class="hud-center-title">
@@ -265,8 +276,12 @@
               </div>
               <div class="hud-right-group">
                 <div class="hud-pill hud-misses" id="hud-misses" aria-label="Missed pieces">
-                  <span class="hud-label">MISSES:</span>
-                  <span class="hud-value" id="game-misses">0/5</span>
+                  <span class="hud-misses-row">
+                    <span class="hud-label">MISSES</span>
+                    <span class="hud-value" id="game-misses">0/5</span>
+                  </span>
+                  <!-- One marker per allowed miss; app.js fills them as pieces are missed -->
+                  <span class="hud-miss-dots" id="hud-miss-dots" aria-hidden="true"><i></i><i></i><i></i><i></i><i></i></span>
                 </div>
                 <button type="button" class="hud-pause-btn" id="hud-pause-btn" aria-label="Pause Game" title="Pause Game (Esc or P)">
                   <span class="pause-bars-icon" aria-hidden="true">❚❚</span>
@@ -311,6 +326,19 @@
 
               <!-- Pieces that miss the opening fall past in front of the bucket (z-index: 7) -->
               <div class="falling-items-layer falling-items-front" id="falling-items-front" aria-hidden="true"></div>
+
+              <!-- 100-points milestone popup (once per round, 2s, does not block play) -->
+              <div class="milestone-popup" id="milestone-popup" role="status" aria-live="polite" hidden>
+                <span class="milestone-glow" aria-hidden="true"></span>
+                <span class="milestone-card">
+                  <span class="milestone-eyebrow" aria-hidden="true">MILESTONE</span>
+                  <span class="milestone-score"><span class="milestone-num">100</span><span class="milestone-unit">PTS</span></span>
+                  <span class="milestone-title">REACHED!</span>
+                  <span class="milestone-sub">Get ready, it gets tougher!</span>
+                  <span class="milestone-shine" aria-hidden="true"></span>
+                </span>
+                <span class="milestone-sparks" aria-hidden="true"><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i></span>
+              </div>
 
               <!-- Subtle Drag Guide -->
               <div class="bucket-drag-indicator" id="bucket-drag-indicator" aria-hidden="true">
@@ -415,18 +443,28 @@
                 <div class="claim-alert-error" id="unlock-offer-error" style="display: none;" role="alert"></div>
               </div>
 
-              <!-- 2. Highlighted Special Offer Section (Celebratory Reveal View) -->
+              <!-- 2. Offer Reveal (layout: trophy, two-line headline, hero offer, tagline, status, instructions) -->
               <div class="reward-offer-card" id="reward-offer-card" style="display: none;">
                 <!-- Congratulations Section -->
                 <div class="offer-congrats-section">
-                  <h2 class="offer-congrats-heading" id="offer-congrats-heading">🎉 YOUR OFFER IS UNLOCKED!</h2>
+                  <span class="offer-trophy" aria-hidden="true">
+                    <svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" focusable="false"><path d="M8 4h8v5a4 4 0 0 1-8 0V4z"/><path d="M8 6H5v1.5A3 3 0 0 0 8 10.5M16 6h3v1.5a3 3 0 0 1-3 3"/><path d="M12 13v4M9 20h6M10 17h4"/></svg>
+                  </span>
+                  <h2 class="offer-congrats-heading" id="offer-congrats-heading">
+                    <span class="offer-congrats-line">YOUR OFFER IS</span>
+                    <span class="offer-congrats-accent">UNLOCKED!</span>
+                  </h2>
                   <p class="offer-congrats-sub" id="offer-congrats-sub">Enjoy your special reward!</p>
                 </div>
 
-                <!-- Reward Details Section -->
+                <!-- Divider: two hairlines with a yellow diamond -->
+                <div class="offer-diamond-divider" aria-hidden="true"><span></span><i></i><span></span></div>
+
+                <!-- Reward Details Section: the offer itself is the hero -->
                 <div class="offer-details-section">
                   <div class="offer-reward-badge" id="offer-badge" style="display: none !important;" aria-hidden="true">YOUR BROAST REWARD</div>
-                  <h3 class="reward-offer-title" id="offer-title">Complimentary MOZON Broast</h3>
+                  <p class="offer-tagline" id="offer-tagline"><span>YOUR BROAST REWARD</span></p>
+                  <h3 class="reward-offer-title" id="offer-title"><span class="offer-title-line">Complimentary</span><span class="offer-title-accent">MOZON Broast</span></h3>
                   <p class="reward-offer-desc" id="offer-description">Enjoy a special broast reward with your dine-in experience.</p>
                 </div>
 
@@ -437,14 +475,13 @@
 
                 <!-- Redemption Instructions Section -->
                 <div class="offer-redeem-section" role="note" aria-label="How to redeem your reward">
-                  <div class="offer-redeem-icon" aria-hidden="true">
-                    <svg viewBox="0 0 48 48" width="30" height="30" focusable="false">
-                      <path fill="currentColor" d="M17.6 8.5a3 3 0 0 0-2.6 1.5l-1.7 3H9a5 5 0 0 0-5 5V35a5 5 0 0 0 5 5h30a5 5 0 0 0 5-5V18a5 5 0 0 0-5-5h-4.3l-1.7-3a3 3 0 0 0-2.6-1.5H17.6zM24 17.5a8.75 8.75 0 1 1 0 17.5 8.75 8.75 0 0 1 0-17.5zm0 4a4.75 4.75 0 1 0 0 9.5 4.75 4.75 0 0 0 0-9.5zM37.5 17a1.75 1.75 0 1 1 0 3.5 1.75 1.75 0 0 1 0-3.5z"/>
-                    </svg>
-                  </div>
+                  <span class="offer-redeem-rule" aria-hidden="true"></span>
                   <h4 class="offer-redeem-heading">DON'T MISS YOUR REWARD!</h4>
                   <p class="offer-instructions-text" id="offer-instructions-text">Take a screenshot of this offer and show it to our staff to redeem your reward.</p>
                   <div class="offer-redeem-footer">
+                    <svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round" focusable="false" aria-hidden="true">
+                      <path d="M4 8h3l1.6-2.4h6.8L17 8h3a1 1 0 0 1 1 1v9a1 1 0 0 1-1 1H4a1 1 0 0 1-1-1V9a1 1 0 0 1 1-1z"/><circle cx="12" cy="13" r="3.4"/>
+                    </svg>
                     <span>SHOW THIS OFFER TO OUR STAFF</span>
                   </div>
                 </div>
@@ -466,6 +503,7 @@
                 </button>
                 <button type="button" class="btn-action btn-secondary-pill result-leaderboard-btn" id="result-leaderboard-btn" aria-label="View Top 10 Leaderboard">
                   <span class="btn-icon" aria-hidden="true">🏆</span>
+                  <svg class="btn-icon-trophy" viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><path d="M8 4h8v5a4 4 0 0 1-8 0V4z"/><path d="M8 6H5v1.5A3 3 0 0 0 8 10.5M16 6h3v1.5a3 3 0 0 1-3 3"/><path d="M12 13v4M9 20h6M10 17h4"/></svg>
                   <span>TOP 10 LEADERBOARD</span>
                 </button>
               </div>
@@ -495,7 +533,7 @@
         <span class="footer-dot" aria-hidden="true">·</span>
         <span class="footer-item">GROUP OF RESTAURANTS</span>
         <span class="footer-dot" aria-hidden="true">·</span>
-        <span class="footer-item">BUCKET CATCH THE BROAST</span>
+        <span class="footer-item">HOLY BROAST</span>
       </footer>
 
       <!-- Top 10 Leaderboard Modal Dialog -->
