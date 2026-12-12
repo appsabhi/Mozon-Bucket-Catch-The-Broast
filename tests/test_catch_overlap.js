@@ -24,14 +24,14 @@ const yInside = zone.top + H / 2 + 10;
 
 console.log("Catch overlap rule");
 
-test("game rule requires 35% overlap inside bucket opening", () => {
-  assert.strictEqual(GAME_CONFIG.catchOverlapThreshold, 0.35);
+test("game rule requires 25% overlap inside bucket opening", () => {
+  assert.strictEqual(GAME_CONFIG.catchOverlapThreshold, 0.25);
 });
 
 test("opening rule: outer-edge graze does not catch, entering the opening catches", () => {
   assert.notStrictEqual(evaluateBroastCatch({ x: xFor(0.02), y: yInside, w: W, h: H }, zone).result, "catch"); // 2% edge graze
-  assert.notStrictEqual(evaluateBroastCatch({ x: xFor(0.20), y: yInside, w: W, h: H }, zone).result, "catch"); // 20% edge touch
-  assert.strictEqual(evaluateBroastCatch({ x: xFor(0.35), y: yInside, w: W, h: H }, zone).result, "catch"); // 35% entering opening
+  assert.notStrictEqual(evaluateBroastCatch({ x: xFor(0.15), y: yInside, w: W, h: H }, zone).result, "catch"); // 15% edge touch
+  assert.strictEqual(evaluateBroastCatch({ x: xFor(0.25), y: yInside, w: W, h: H }, zone).result, "catch"); // 25% entering opening
   assert.strictEqual(evaluateBroastCatch({ x: 145, y: yInside, w: W, h: H }, zone).result, "catch"); // centered inside opening
   assert.strictEqual(evaluateBroastCatch({ x: zone.left - W / 2 - 1, y: yInside, w: W, h: H }, zone).result, "miss"); // 1px clear of the side
   assert.strictEqual(evaluateBroastCatch({ x: zone.left - W / 2, y: zone.top - 100, w: W, h: H }, zone).result, "pending");

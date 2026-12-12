@@ -3,7 +3,7 @@
  * No database or browser needed:  node tests/test_difficulty.js
  */
 const assert = require("node:assert");
-const { getDifficulty } = require("../game_config");
+const { getDifficulty, getTimeSpeedMultiplier, SPEED_PROGRESSION_DURATION_SECONDS } = require("../game_config");
 
 let passed = 0;
 function test(name, fn) {
@@ -40,9 +40,9 @@ test("below 100 points: tougher than original curve on desktop and mobile", () =
 test("at exactly 100: an immediate step up (faster, quicker spawns, one more piece, trickier pieces)", () => {
   const before = getDifficulty(99.99);
   const d = getDifficulty(100);
-  assert.ok(close(d.speed, 1.54) && close(d.spawnMin, 0.43) && close(d.spawnMax, 0.56));
+  assert.ok(close(d.speed, 1.54) && close(d.spawnMin, 0.50) && close(d.spawnMax, 0.65));
   assert.ok(d.speed - before.speed > 0.09, "speed jumps at 100");
-  assert.strictEqual(d.maxPieces, 9);
+  assert.strictEqual(d.maxPieces, 8);
   assert.ok(close(d.tricky, 0.78) && d.tricky > before.tricky);
 });
 
@@ -63,7 +63,7 @@ test("steps at 150, 200 and 250: each tougher than the last", () => {
     assert.ok(pts[i].spawnMin < pts[i - 1].spawnMin);
     assert.ok(pts[i].maxPieces >= pts[i - 1].maxPieces);
   }
-  assert.deepStrictEqual(pts.map((d) => d.maxPieces), [9, 9, 10, 10]);
+  assert.deepStrictEqual(pts.map((d) => d.maxPieces), [8, 8, 9, 9]);
 });
 
 test("never gets easier; the only sudden jump is at 100, otherwise <= 0.3% speed per point", () => {
@@ -80,9 +80,9 @@ test("capped at 250: no further increase", () => {
   assert.deepStrictEqual(getDifficulty(250), getDifficulty(1000));
 });
 
-test("mobile stays fair: fewer pieces than desktop after 100, never more than 8", () => {
-  assert.deepStrictEqual([100, 150, 200, 250].map((s) => getDifficulty(s, true).maxPieces), [7, 7, 8, 8]);
-  for (let s = 0; s <= 400; s++) assert.ok(getDifficulty(s, true).maxPieces <= 8);
+test("mobile stays fair: fewer pieces than desktop after 100, never more than 7", () => {
+  assert.deepStrictEqual([100, 150, 200, 250].map((s) => getDifficulty(s, true).maxPieces), [6, 7, 7, 7]);
+  for (let s = 0; s <= 400; s++) assert.ok(getDifficulty(s, true).maxPieces <= 7);
 });
 
 test("fastest spawn stays well under the server's 3.5 catches/second limit", () => {
@@ -106,6 +106,29 @@ test("tricky pieces: 45% at start, 78% at 100, rising gradually to a 95% cap", (
   }
   assert.ok(close(getDifficulty(250).tricky, 0.95) && close(getDifficulty(1000).tricky, 0.95));
   assert.ok(close(getDifficulty(150, true).tricky, getDifficulty(150).tricky));
+});
+
+test("time speed progression: 90s duration, 1.00x (0-25%) -> 1.08x (75%) -> 1.15x (100%)", () => {
+  assert.strictEqual(SPEED_PROGRESSION_DURATION_SECONDS, 90);
+  assert.ok(close(getTimeSpeedMultiplier(0), 1.0));
+  assert.ok(close(getTimeSpeedMultiplier(22.5), 1.0));
+  assert.ok(close(getTimeSpeedMultiplier(45), 1.04));
+  assert.ok(close(getTimeSpeedMultiplier(67.5), 1.08));
+  assert.ok(close(getTimeSpeedMultiplier(90), 1.15));
+  assert.ok(close(getTimeSpeedMultiplier(120), 1.15));
+  let prev = getTimeSpeedMultiplier(0);
+  for (let t = 1; t <= 90; t++) {
+    const cur = getTimeSpeedMultiplier(t);
+    assert.ok(cur >= prev - 1e-9 && cur - prev <= 0.004, `smooth at t=${t}s`);
+    prev = cur;
+  }
+});
+
+test("spawn density stays active without excessive crowding", () => {
+  const start = getDifficulty(0);
+  assert.ok(start.spawnMin >= 0.55 && start.spawnMax <= 0.80);
+  assert.strictEqual(start.maxPieces, 5);
+  assert.strictEqual(getDifficulty(0, true).maxPieces, 4);
 });
 
 console.log(`\n${passed} difficulty tests passed`);

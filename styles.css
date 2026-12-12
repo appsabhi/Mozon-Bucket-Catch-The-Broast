@@ -166,6 +166,7 @@
 }
 
 /* Headings in Sora; prominent headings take the context heading colour (yellow on red / black) */
+.player-rewards-title,
 .intro-title,
 .game-title,
 .howto-title,
@@ -6624,8 +6625,10 @@ html body .page-wrap > .footer-note {
 }
 
 /* All titles use Work Sans SemiBold (WorkSans-SemiBold.ttf) */
+.player-rewards-title,
 .intro-title,
-body.state-intro .intro-title,
+body.state-intro .player-rewards-title,
+.intro-title,
 .game-title,
 .howto-title,
 .reward-kicker,
@@ -6646,4 +6649,68 @@ body.state-revealed .offer-redeem-heading,
 .milestone-title {
   font-family: "Work Sans", var(--font-display);
   font-weight: 600;
+}
+
+/* Top-bar Rewards tag (same pill size & typography as nav tags) */
+body .page-wrap .player-rewards-chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  flex: 0 1 auto;
+  min-width: 0;
+  max-width: 52vw;
+  min-height: 34px;
+  padding: 0 clamp(9px, 3vw, 13px);
+  background: linear-gradient(180deg, rgba(80, 0, 4, 0.35) 0%, rgba(80, 0, 4, 0.18) 100%);
+  border: 1px solid rgba(212, 168, 42, 0.48);
+  border-radius: var(--radius-pill);
+  box-shadow: 0 4px 12px rgba(90, 0, 4, 0.18), inset 0 1px 0 rgba(255, 253, 245, 0.1);
+  color: var(--mozon-soft-white);
+  font: 600 clamp(11px, 3.2vw, 12.5px)/1 var(--sans);
+  letter-spacing: 0.01em;
+  text-transform: none;
+  white-space: nowrap;
+  cursor: pointer;
+  transition: border-color 0.2s ease, transform 0.15s ease;
+  box-sizing: border-box;
+}
+
+body .page-wrap .player-rewards-chip:hover {
+  border-color: var(--mozon-yellow);
+  transform: translateY(-1px);
+}
+
+body .page-wrap .player-rewards-chip:focus-visible {
+  outline: 2px solid var(--mozon-yellow);
+  outline-offset: 2px;
+}
+
+body .page-wrap .player-rewards-chip.has-reward {
+  border-color: rgba(246, 237, 8, 0.65);
+}
+
+body .page-wrap .player-rewards-chip[hidden] {
+  display: none;
+}
+
+body .page-wrap .player-rewards-icon {
+  flex-shrink: 0;
+  font-size: 13px;
+  line-height: 1;
+}
+
+body .page-wrap .player-rewards-title {
+  color: var(--mozon-yellow);
+  font-family: var(--sans);
+  font-weight: 700;
+  letter-spacing: 0.04em;
+  flex-shrink: 0;
+}
+
+@media (max-width: 600px) {
+  body .page-wrap .player-rewards-chip {
+    min-height: 38px;
+    padding: 0 clamp(9px, 3vw, 12px);
+    font-size: clamp(11.5px, 3.3vw, 13px);
+  }
 }
