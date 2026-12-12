@@ -112,7 +112,6 @@
   }
   const scoreVerifyStatus = document.getElementById("score-verify-status");
   const scoreVerifyText = document.getElementById("score-verify-text");
-  const scoreVerifyRetry = document.getElementById("score-verify-retry");
 
   // MSG91 widget integration for the existing custom login UI (Phase 1 only).
   if (loginPhoneForm && loginOtpForm && loginScreen) {
@@ -740,10 +739,6 @@
     const failed = state === "failed";
     if (scoreVerifyStatus) scoreVerifyStatus.classList.toggle("is-failed", failed);
     if (scoreVerifyText) scoreVerifyText.textContent = failed ? message : "Verifying your score…";
-    if (scoreVerifyRetry) {
-      scoreVerifyRetry.hidden = !failed;
-      scoreVerifyRetry.disabled = false;
-    }
     if (rewardScoreSummary) {
       rewardScoreSummary.textContent = failed ? "Score not verified yet." : "Checking your score with our server…";
     }
@@ -805,14 +800,6 @@
     } else {
       showErrorPopup("scoreVerify", { key: "score-verify", actions: retryActions });
     }
-  }
-
-  if (scoreVerifyRetry) {
-    scoreVerifyRetry.addEventListener("click", () => {
-      if (scoreVerification.status !== "failed") return;
-      scoreVerifyRetry.disabled = true;
-      verifyRoundScore();
-    });
   }
 
   function updateDisplayNameUI(name) {
@@ -3592,7 +3579,6 @@
       } else {
         scoreVerification.status = "failed";
         showScoreVerificationState("failed", "This round could not be verified after the page reloaded. Please play a new round.");
-        if (scoreVerifyRetry) scoreVerifyRetry.hidden = true;
         showScoreVerificationPopup("rejected");
       }
       return true;

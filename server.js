@@ -577,7 +577,7 @@ function serveAdminDashboardHtml(res) {
   <link rel="icon" type="image/png" href="/assets/images/branding/mozon_fav.png">
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-  <link href="https://fonts.googleapis.com/css2?family=Poppins:wght@400;500;600;700;800&display=swap" rel="stylesheet">
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&display=swap" rel="stylesheet">
   <style>
     :root {
       --stage-center: #2F405C;
@@ -598,7 +598,7 @@ function serveAdminDashboardHtml(res) {
       --surface-inner: rgba(7, 20, 41, 0.85);
       --success: #7BD88F;
       --danger: #FF6B4A;
-      --sans: "Poppins", -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+      --sans: "Inter", -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
     }
     * { box-sizing: border-box; margin: 0; padding: 0; }
     body {

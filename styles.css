@@ -1,7 +1,8 @@
-/* Mosafin (assets/custom fonts): the site-wide font (--sans and --font-display) */
+/* Inter: site-wide body font (--sans); Work Sans: title/display font (--font-display) */
 @font-face { font-family: "Mosafin"; src: url("assets/custom%20fonts/mosafin-medium.otf") format("opentype"); font-weight: 400 500; font-style: normal; font-display: swap; }
 @font-face { font-family: "Mosafin"; src: url("assets/custom%20fonts/mosafin-semibold.otf") format("opentype"); font-weight: 600 700; font-style: normal; font-display: swap; }
 @font-face { font-family: "Mosafin"; src: url("assets/custom%20fonts/mosafin-black.otf") format("opentype"); font-weight: 800 900; font-style: normal; font-display: swap; }
+@font-face { font-family: "Work Sans"; src: url("assets/custom%20fonts/WorkSans-Regular.ttf") format("truetype"); font-weight: 400; font-style: normal; font-display: swap; }
 @font-face { font-family: "Work Sans"; src: url("assets/custom%20fonts/WorkSans-SemiBold.ttf") format("truetype"); font-weight: 600; font-style: normal; font-display: swap; }
 
 :root {
@@ -36,8 +37,8 @@
   --radius-lg: 20px;
   --radius-pill: 999px;
 
-  --sans: "Mosafin", "Montserrat", "Manrope", -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;  /* body */
-  --font-display: "Mosafin", "Montserrat", "Manrope", -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif; /* headings */
+  --sans: "Inter", "Montserrat", "Manrope", -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;  /* body */
+  --font-display: "Work Sans", "Mosafin", "Montserrat", "Manrope", -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif; /* headings */
   --font-family: var(--sans);
 }
 
@@ -2677,11 +2678,6 @@ body:not(.state-revealed):not(.state-results) .reward-card {
   padding: 9px 12px;
 }
 
-.score-verify-retry[disabled] {
-  opacity: 0.6;
-  cursor: wait;
-}
-
 @keyframes scoreVerifySpin {
   to { transform: rotate(360deg); }
 }
@@ -5230,7 +5226,7 @@ body.is-authenticated:not(.auth-pending) > .page-wrap {
 
 body.state-revealed {
   background: #5c0204;
-  --reveal-font: "Mosafin", "Montserrat", var(--sans);
+  --reveal-font: var(--sans);
   --reveal-frame: rgba(255, 196, 0, 0.55);
 }
 
@@ -5579,7 +5575,7 @@ body.state-revealed .result-leaderboard-btn .btn-icon-trophy { display: inline-b
 
   body.state-revealed .reward-card.is-offer-revealed .reward-offer-title {
     gap: 4px;
-    font-family: "Mosafin", var(--reveal-font);
+    font-family: "Work Sans", var(--reveal-font);
     font-size: clamp(44px, 13.5vw, 58px);
     font-weight: 800;
     line-height: 1.04;
@@ -5729,7 +5725,7 @@ body.state-revealed .result-leaderboard-btn .btn-icon-trophy { display: inline-b
   body.state-revealed .reward-card:not(.is-offer-revealed) .reward-score-label::before,
   body.state-results .reward-card:not(.is-offer-revealed) .reward-score-label::before {
     content: "SCORE";
-    font-family: "Mosafin", var(--sans);
+    font-family: var(--sans);
     font-size: clamp(11.5px, 2.9vw, 13px);
     font-weight: 600;
     letter-spacing: 0.22em;
@@ -5776,7 +5772,7 @@ body.state-revealed .result-leaderboard-btn .btn-icon-trophy { display: inline-b
     max-width: 272px;
     min-height: 48px;
     padding: 12px 24px;
-    font-family: "Mosafin", var(--sans);
+    font-family: var(--sans);
     font-size: 13.5px;
     font-weight: 600;
     letter-spacing: 0.12em;
@@ -5806,7 +5802,7 @@ body.state-revealed .result-leaderboard-btn .btn-icon-trophy { display: inline-b
     padding: 0 clamp(9px, 2.8vw, 16px);
     margin: 0;
     border-radius: 999px;
-    font-family: "Mosafin", var(--sans);
+    font-family: var(--sans);
     font-size: clamp(10.2px, 2.85vw, 12px);
     font-weight: 600;
     letter-spacing: clamp(0.04em, 0.2vw, 0.1em);

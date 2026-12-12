@@ -11,7 +11,7 @@
     <link rel="preload" as="image" href="assets/images/branding/mozon_logo_wh.png">
     <link rel="preconnect" href="https://fonts.googleapis.com">
     <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-    <link href="https://fonts.googleapis.com/css2?family=Montserrat:wght@400;500;600;700;800;900&display=swap" rel="stylesheet">
+    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&family=Montserrat:wght@400;500;600;700;800;900&family=Work+Sans:wght@400;600;700;800&display=swap" rel="stylesheet">
     <link rel="stylesheet" href="styles.css">
   </head>
   <body class="state-intro auth-pending">
@@ -403,7 +403,7 @@
                   <span class="reward-score-label">BROAST ROUND SCORE</span>
                   <div class="reward-score-val-wrap">
                     <span class="reward-score-number" id="reward-score-number">0</span>
-                </div>  
+                </div>
                   <!-- Round detail and divider (shown only on the score < 100 screen) -->
                   <p class="reward-score-detail" id="reward-score-detail"></p>
                   <div class="reward-divider" aria-hidden="true"><span></span></div>
@@ -416,9 +416,6 @@
               <div class="score-verify-status" id="score-verify-status" role="status" aria-live="polite">
                 <span class="score-verify-spinner" id="score-verify-spinner" aria-hidden="true"></span>
                 <p class="score-verify-text" id="score-verify-text">Verifying your score…</p>
-                <button type="button" class="btn-action btn-primary score-verify-retry" id="score-verify-retry" hidden>
-                  <span>RETRY VERIFICATION</span>
-                </button>
               </div>
 
               <!-- Offer Locked Button (Displayed ONLY when Score < 100) -->
