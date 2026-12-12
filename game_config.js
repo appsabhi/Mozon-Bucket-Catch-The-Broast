@@ -52,8 +52,8 @@ const GAME_CONFIG = {
   offerEligibilityScore: 100,   // Verified score needed to unlock offer
 
   // Broast catch rule: share of the piece's area that must overlap the bucket's catching opening.
-  // 0.35 prevents outer-edge grazes while keeping catches reliable when the piece enters the opening.
-  catchOverlapThreshold: 0.35
+  // 0.25 prevents outer-edge grazes while keeping catches forgiving when the piece enters the opening.
+  catchOverlapThreshold: 0.25
 };
 
 /**
@@ -74,13 +74,13 @@ const GAME_CONFIG = {
  * noticeably harder and trickier the moment 100 is reached, then keeps rising to 250.
  */
 const DIFFICULTY_CURVE = [
-  { score: 0,   speed: 1.22, spawnMin: 0.48,  spawnMax: 0.66, maxPieces: 6,  mobilePieces: 5, tricky: 0.45 },
-  { score: 25,  speed: 1.28, spawnMin: 0.46,  spawnMax: 0.62, maxPieces: 7,  mobilePieces: 6, tricky: 0.55 },
-  { score: 100, speed: 1.44, spawnMin: 0.44,  spawnMax: 0.58, maxPieces: 8,  mobilePieces: 7, tricky: 0.68 },
-  { score: 100, speed: 1.54, spawnMin: 0.43,  spawnMax: 0.56, maxPieces: 9,  mobilePieces: 7, tricky: 0.78 },
-  { score: 150, speed: 1.64, spawnMin: 0.425, spawnMax: 0.54, maxPieces: 9,  mobilePieces: 7, tricky: 0.85 },
-  { score: 200, speed: 1.74, spawnMin: 0.42,  spawnMax: 0.52, maxPieces: 10, mobilePieces: 8, tricky: 0.90 },
-  { score: 250, speed: 1.84, spawnMin: 0.415, spawnMax: 0.50, maxPieces: 10, mobilePieces: 8, tricky: 0.95 }
+  { score: 0,   speed: 1.22, spawnMin: 0.56, spawnMax: 0.76, maxPieces: 5, mobilePieces: 4, tricky: 0.45 },
+  { score: 25,  speed: 1.28, spawnMin: 0.54, spawnMax: 0.72, maxPieces: 6, mobilePieces: 5, tricky: 0.55 },
+  { score: 100, speed: 1.44, spawnMin: 0.51, spawnMax: 0.67, maxPieces: 7, mobilePieces: 6, tricky: 0.68 },
+  { score: 100, speed: 1.54, spawnMin: 0.50, spawnMax: 0.65, maxPieces: 8, mobilePieces: 6, tricky: 0.78 },
+  { score: 150, speed: 1.64, spawnMin: 0.49, spawnMax: 0.63, maxPieces: 8, mobilePieces: 7, tricky: 0.85 },
+  { score: 200, speed: 1.74, spawnMin: 0.48, spawnMax: 0.61, maxPieces: 9, mobilePieces: 7, tricky: 0.90 },
+  { score: 250, speed: 1.84, spawnMin: 0.47, spawnMax: 0.59, maxPieces: 9, mobilePieces: 7, tricky: 0.95 }
 ];
 const DIFFICULTY_MOBILE_MAX_PIECES = 8; // hard cap on mobile, whatever the curve says
 
@@ -204,9 +204,9 @@ function calculateCatchPoints(itemType, consecutiveCatches = 0, features = GAME_
 
 /**
  * Elapsed-time falling-speed multiplier (pure, frame-rate independent):
- *   - First 25% (0..0.25): 1.00x (original falling speed)
- *   - Middle 50% (0.25..0.75): smoothly rises 1.00x -> 1.13x (~13% above original)
- *   - Final 25% (0.75..1.00): smoothly rises 1.13x -> 1.23x (~23% above original)
+ *   - First 25% (0..0.25): 1.00x (initial falling speed)
+ *   - Middle 50% (0.25..0.75): smoothly rises 1.00x -> 1.08x
+ *   - Final 25% (0.75..1.00): smoothly rises 1.08x -> 1.15x
  */
 const SPEED_PROGRESSION_DURATION_SECONDS = 90;
 
@@ -214,8 +214,8 @@ function getTimeSpeedMultiplier(elapsedSeconds, durationSeconds = SPEED_PROGRESS
   const duration = durationSeconds > 0 ? durationSeconds : SPEED_PROGRESSION_DURATION_SECONDS;
   const p = Math.max(0, Math.min(1, (Number(elapsedSeconds) || 0) / duration));
   if (p <= 0.25) return 1.0;
-  if (p <= 0.75) return 1.0 + ((p - 0.25) / 0.5) * 0.13;
-  return 1.13 + ((p - 0.75) / 0.25) * 0.10;
+  if (p <= 0.75) return 1.0 + ((p - 0.25) / 0.5) * 0.08;
+  return 1.08 + ((p - 0.75) / 0.25) * 0.07;
 }
 
 // Browser environment

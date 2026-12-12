@@ -1144,8 +1144,8 @@
     : function (elapsedSeconds, durationSeconds = 90) {
       const p = Math.max(0, Math.min(1, (Number(elapsedSeconds) || 0) / (durationSeconds || 90)));
       if (p <= 0.25) return 1.0;
-      if (p <= 0.75) return 1.0 + ((p - 0.25) / 0.5) * 0.13;
-      return 1.13 + ((p - 0.75) / 0.25) * 0.10;
+      if (p <= 0.75) return 1.0 + ((p - 0.25) / 0.5) * 0.08;
+      return 1.08 + ((p - 0.75) / 0.25) * 0.07;
     };
 
   /**
@@ -1752,15 +1752,15 @@
         const lane = candidateLanes[li];
         const laneMin = min + lane * laneWidth;
         const x = laneMin + Math.random() * laneWidth;
-        if (pass === 0 && Math.abs(x - lastSpawnX) < width * 0.9) continue;
+        if (pass === 0 && Math.abs(x - lastSpawnX) < width * 1.1) continue;
 
         const blocked = fallingItems.some((o) => {
           if (o.passedRim) return false;
-          const baseGap = (width + o.w) / 2 + 16;
+          const baseGap = (width + o.w) / 2 + 22;
           const nearSamePath = Math.abs(x - o.x0) < baseGap || Math.abs(x - o.x) < baseGap;
           if (!nearSamePath) return false;
           // Prevent spawning close vertically or catching up along the same column
-          return o.y < rect.height * 0.36 || o.vy < vy * 0.95;
+          return o.y < rect.height * 0.42 || o.vy < vy * 0.95;
         });
 
         if (!blocked) {
@@ -2109,7 +2109,7 @@
     // Rim line and opening width of the catch zone (shared with the on-screen guide)
     const { rimY, openingHalf, catchDepth } = getCatchGeometry(areaHeight, metrics);
     const catchZone = { left: bucketX - openingHalf, right: bucketX + openingHalf, top: rimY, bottom: rimY + catchDepth };
-    const overlapThreshold = Number.isFinite(GAME_CONFIG.catchOverlapThreshold) ? GAME_CONFIG.catchOverlapThreshold : 0.35;
+    const overlapThreshold = Number.isFinite(GAME_CONFIG.catchOverlapThreshold) ? GAME_CONFIG.catchOverlapThreshold : 0.25;
 
     for (let i = fallingItems.length - 1; i >= 0; i--) {
       const item = fallingItems[i];

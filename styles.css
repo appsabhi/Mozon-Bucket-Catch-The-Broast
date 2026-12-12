@@ -4430,7 +4430,7 @@ body.auth-pending .login-screen { visibility: hidden; pointer-events: none; }
   box-shadow: 0 4px 10px rgba(43, 23, 23, 0.16), 0 28px 64px rgba(43, 23, 23, 0.34);
   text-align: center;
 }
-.login-logo { display: block; width: min(180px, 62%); height: auto; aspect-ratio: 911 / 290; object-fit: contain; margin: 4px auto 22px; }
+.login-logo { display: block; width: min(180px, 62%); height: auto; aspect-ratio: 160 / 61; object-fit: contain; margin: 4px auto 22px; }
 .login-card h1 { margin: 4px 0 8px; color: var(--heading); font-size: clamp(24px, 5vw, 30px); font-weight: 800; letter-spacing: -0.02em; line-height: 1.2; }
 .login-supporting, .otp-description { margin: 0 0 26px; color: var(--fg-muted); font-size: 15px; }
 .login-form { text-align: left; }
