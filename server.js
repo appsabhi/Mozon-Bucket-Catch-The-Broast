@@ -16,7 +16,29 @@ const fs = require("node:fs");
 const path = require("node:path");
 const crypto = require("node:crypto");
 const db = require("./db");
-const { DEFAULT_OFFER } = require("./offers");
+const { DEFAULT_OFFER, getOfferById, pickRandomOffer } = require("./offers");
+
+function buildOfferPayload(row) {
+  const base = (row && getOfferById(row.offer_id || row.assigned_offer_id)) || DEFAULT_OFFER;
+  return {
+    id: (row && (row.offer_id || row.assigned_offer_id)) || base.id,
+    title: (row && row.offer_title) || base.title,
+    badge: (row && row.offer_badge) || base.badge,
+    highlight: base.highlight,
+    subtitle: base.subtitle,
+    message: (row && row.offer_message) || base.message,
+    description: (row && row.offer_condition) || base.description,
+    condition: (row && row.offer_condition) || base.condition || "",
+    discountPercent: row && row.discount_percent !== undefined && row.discount_percent !== null
+      ? Number(row.discount_percent)
+      : (base.discountPercent || 0),
+    minOrderValue: row && row.min_order_value !== undefined && row.min_order_value !== null
+      ? Number(row.min_order_value)
+      : (base.minOrderValue || 0),
+    brand: base.brand,
+    instructions: base.instructions
+  };
+}
 const { GAME_FEATURES, GAME_CONFIG, calculateCatchPoints } = require("./game_config");
 
 // Verification Engine: Validates chronological event log against server-side feature configuration
@@ -1921,11 +1943,15 @@ async function handleRequest(req, res) {
             updated_at = EXCLUDED.updated_at
         `, [playerId, cleanName, finalVerifiedScore, nowIso, nowIso]);
 
-        // Insert score entry with verified score & game_session_id
+        // Assign one of the three offers randomly on the server when the score is eligible
+        const minOfferScore = Math.max(100, GAME_CONFIG.offerEligibilityScore || 100);
+        const assignedOffer = finalVerifiedScore >= minOfferScore ? pickRandomOffer() : null;
+
+        // Insert score entry with verified score, game_session_id & server-assigned offer
         await tx.query(`
-          INSERT INTO leaderboard (game_session_id, player_id, display_name, score, food_caught, missed_count, duration_seconds, submitted_at)
-          VALUES ($1, $2, $3, $4, $5, $6, $7, $8)
-        `, [gameSessionId, playerId, cleanName, finalVerifiedScore, finalVerifiedCaught, numMissed, numDuration, nowIso]);
+          INSERT INTO leaderboard (game_session_id, player_id, display_name, score, food_caught, missed_count, duration_seconds, assigned_offer_id, submitted_at)
+          VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9)
+        `, [gameSessionId, playerId, cleanName, finalVerifiedScore, finalVerifiedCaught, numMissed, numDuration, assignedOffer ? assignedOffer.id : null, nowIso]);
 
         // Query current player's personal best
         const pbRow = await tx.queryOne("SELECT highest_score FROM players WHERE player_id = $1", [playerId]);
@@ -1988,13 +2014,12 @@ async function handleRequest(req, res) {
       const rawMobile = `+${authenticatedPlayer.mobile_number}`;
       const cleanEmail = null;
       const nowIso = new Date().toISOString();
-      const offer = DEFAULT_OFFER;
 
       // ATOMIC TRANSACTION: Handle claim logic and concurrency
       const result = await db.transaction(async (tx) => {
-        // 1. Look up verified server-side game session record
+        // 1. Lock and look up verified server-side game session record
         const sessionRow = await tx.queryOne(
-          "SELECT game_session_id, player_id, score, submitted_at FROM leaderboard WHERE game_session_id = $1 AND player_id = $2",
+          "SELECT game_session_id, player_id, score, assigned_offer_id, submitted_at FROM leaderboard WHERE game_session_id = $1 AND player_id = $2 FOR UPDATE",
           [gameSessionId, playerId]
         );
 
@@ -2011,7 +2036,10 @@ async function handleRequest(req, res) {
 
         // 3. Idempotency Check: Return existing claim if already claimed for this game session
         const existingClaim = await tx.queryOne(
-          "SELECT claim_id, game_session_id, player_id, full_name, verified_score, offer_id, offer_title, offer_badge, claim_status, created_at FROM offer_claims WHERE game_session_id = $1 FOR UPDATE",
+          `SELECT claim_id, game_session_id, player_id, full_name, verified_score,
+                  offer_id, offer_title, offer_badge, offer_message, offer_condition,
+                  discount_percent, min_order_value, claim_status, created_at
+           FROM offer_claims WHERE game_session_id = $1 FOR UPDATE`,
           [gameSessionId]
         );
 
@@ -2023,18 +2051,21 @@ async function handleRequest(req, res) {
               gameSessionId: existingClaim.game_session_id,
               fullName: existingClaim.full_name,
               verifiedScore: existingClaim.verified_score,
-              offer: {
-                id: existingClaim.offer_id,
-                title: existingClaim.offer_title,
-                badge: existingClaim.offer_badge,
-                description: DEFAULT_OFFER.description,
-                brand: DEFAULT_OFFER.brand,
-                instructions: DEFAULT_OFFER.instructions
-              },
+              offer: buildOfferPayload(existingClaim),
               claimStatus: existingClaim.claim_status,
               createdAt: existingClaim.created_at
             }
           };
+        }
+
+        // Resolve the server-assigned offer for this game session (or assign once if missing)
+        let offer = sessionRow.assigned_offer_id ? getOfferById(sessionRow.assigned_offer_id) : null;
+        if (!offer) {
+          offer = pickRandomOffer();
+          await tx.query(
+            "UPDATE leaderboard SET assigned_offer_id = $1 WHERE game_session_id = $2 AND assigned_offer_id IS NULL",
+            [offer.id, gameSessionId]
+          );
         }
 
         // 4. Use the saved profile name, or validate and persist the first submitted name.
@@ -2074,8 +2105,10 @@ async function handleRequest(req, res) {
         await tx.query(`
           INSERT INTO offer_claims (
             claim_id, game_session_id, player_id, full_name, mobile_number, email,
-            verified_score, offer_id, offer_title, offer_badge, claim_status, created_at
-          ) VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12)
+            verified_score, offer_id, offer_title, offer_badge,
+            offer_message, offer_condition, discount_percent, min_order_value,
+            claim_status, created_at
+          ) VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15, $16)
         `, [
           claimId,
           gameSessionId,
@@ -2087,6 +2120,10 @@ async function handleRequest(req, res) {
           offer.id,
           offer.title,
           offer.badge,
+          offer.message || "",
+          offer.condition || "",
+          offer.discountPercent || 0,
+          offer.minOrderValue || 0,
           "unlocked",
           nowIso
         ]);
@@ -2158,7 +2195,10 @@ async function handleRequest(req, res) {
       if (!gameSessionId) return sendJson(res, 400, { success: false, message: "Missing gameSessionId." });
 
       const claim = await db.queryOne(
-        "SELECT claim_id, game_session_id, player_id, full_name, verified_score, offer_id, offer_title, offer_badge, claim_status, created_at FROM offer_claims WHERE game_session_id = $1 AND player_id = $2",
+        `SELECT claim_id, game_session_id, player_id, full_name, verified_score,
+                offer_id, offer_title, offer_badge, offer_message, offer_condition,
+                discount_percent, min_order_value, claim_status, created_at
+         FROM offer_claims WHERE game_session_id = $1 AND player_id = $2`,
         [gameSessionId, playerId]
       );
 
@@ -2173,14 +2213,7 @@ async function handleRequest(req, res) {
           gameSessionId: claim.game_session_id,
           fullName: claim.full_name,
           verifiedScore: claim.verified_score,
-          offer: {
-            id: claim.offer_id,
-            title: claim.offer_title,
-            badge: claim.offer_badge,
-            description: DEFAULT_OFFER.description,
-            brand: DEFAULT_OFFER.brand,
-            instructions: DEFAULT_OFFER.instructions
-          },
+          offer: buildOfferPayload(claim),
           claimStatus: claim.claim_status,
           createdAt: claim.created_at
         }

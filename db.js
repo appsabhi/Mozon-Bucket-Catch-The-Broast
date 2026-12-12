@@ -157,7 +157,8 @@ async function runMigrations(client) {
     '004_game_session_id.postgres.sql',
     '005_player_profile_name.postgres.sql',
     '006_game_sessions.postgres.sql',
-    '007_offer_claim_redemption.postgres.sql'
+    '007_offer_claim_redemption.postgres.sql',
+    '008_random_offer_assignment.postgres.sql'
   ];
 
   for (const file of migrationFiles) {

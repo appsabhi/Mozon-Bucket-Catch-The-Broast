@@ -1112,14 +1112,14 @@
     comboMultiplier: 2,
     missLimit: 5,
     offerEligibilityScore: 100,
-    minSpawnInterval: 0.45,
-    maxSpawnInterval: 0.70,
-    minFallSpeedDesktop: 175,
-    maxFallSpeedDesktop: 235,
-    minFallSpeedMobile: 150,
-    maxFallSpeedMobile: 200,
-    maxConcurrentFoodDesktop: 7,
-    maxConcurrentFoodMobile: 5
+    minSpawnInterval: 0.415,
+    maxSpawnInterval: 0.56,
+    minFallSpeedDesktop: 235,
+    maxFallSpeedDesktop: 315,
+    minFallSpeedMobile: 200,
+    maxFallSpeedMobile: 270,
+    maxConcurrentFoodDesktop: 10,
+    maxConcurrentFoodMobile: 8
   };
 
   let GAME_FEATURES = Object.assign({}, DEFAULT_GAME_FEATURES, (typeof window !== "undefined" && window.GAME_FEATURES) || {});
@@ -1150,6 +1150,15 @@
         spawnMax: GAME_CONFIG.maxSpawnInterval,
         maxPieces: isMobile ? GAME_CONFIG.maxConcurrentFoodMobile : GAME_CONFIG.maxConcurrentFoodDesktop
       };
+    };
+
+  const getTimeSpeedMultiplier = (typeof window !== "undefined" && typeof window.getTimeSpeedMultiplier === "function")
+    ? window.getTimeSpeedMultiplier
+    : function (elapsedSeconds, durationSeconds = 90) {
+      const p = Math.max(0, Math.min(1, (Number(elapsedSeconds) || 0) / (durationSeconds || 90)));
+      if (p <= 0.25) return 1.0;
+      if (p <= 0.75) return 1.0 + ((p - 0.25) / 0.5) * 0.13;
+      return 1.13 + ((p - 0.75) / 0.25) * 0.10;
     };
 
   /**
@@ -1241,6 +1250,7 @@
   let lastFrameTime = 0;
   let spawnCooldown = 0;
   let lastSpawnX = -999;
+  let recentSpawnLanes = [];
   let fallingItems = [];
   let confettiCleanupTimer = null;
   let offerTransitionTimer = null;
@@ -1722,24 +1732,56 @@
   }
 
   /**
-   * Spawn x that does not overlap other pieces: keeps clear of anything still in the upper half
-   * and of any slower piece in the same column (which this one would otherwise catch up with).
+   * Spawn x that distributes pieces across horizontal lanes, avoids repeating the same vertical
+   * column, and keeps clear of pieces too close vertically or along the same path.
    */
   function findSpawnX(rect, width, swayAmp, vy) {
-    const margin = 10 + width / 2 + swayAmp;
+    const effectiveSway = Math.min(swayAmp, 26);
+    const margin = 10 + width / 2 + effectiveSway;
     const min = margin;
     const max = rect.width - margin;
     if (max <= min) return rect.width / 2;
 
-    for (let attempt = 0; attempt < 10; attempt++) {
-      const x = min + Math.random() * (max - min);
-      if (attempt < 6 && Math.abs(x - lastSpawnX) < width) continue; // vary consecutive spawn columns
-      const blocked = fallingItems.some((o) => {
-        const gap = (width + o.w) / 2 + swayAmp + o.swayAmp + 10;
-        if (Math.abs(x - o.x0) >= gap) return false;
-        return o.y < rect.height * 0.5 || o.vy < vy;
-      });
-      if (!blocked) return x;
+    const laneCount = 5;
+    const span = max - min;
+    const laneWidth = span / laneCount;
+    const candidateLanes = [];
+    for (let i = 0; i < laneCount; i++) candidateLanes.push(i);
+    // Shuffle lanes, then prioritise lanes not used in the last 2 spawns
+    for (let i = candidateLanes.length - 1; i > 0; i--) {
+      const j = Math.floor(Math.random() * (i + 1));
+      const tmp = candidateLanes[i];
+      candidateLanes[i] = candidateLanes[j];
+      candidateLanes[j] = tmp;
+    }
+    candidateLanes.sort((a, b) => {
+      const aRecent = recentSpawnLanes.includes(a) ? 1 : 0;
+      const bRecent = recentSpawnLanes.includes(b) ? 1 : 0;
+      return aRecent - bRecent;
+    });
+
+    for (let pass = 0; pass < 2; pass++) {
+      for (let li = 0; li < candidateLanes.length; li++) {
+        const lane = candidateLanes[li];
+        const laneMin = min + lane * laneWidth;
+        const x = laneMin + Math.random() * laneWidth;
+        if (pass === 0 && Math.abs(x - lastSpawnX) < width * 0.9) continue;
+
+        const blocked = fallingItems.some((o) => {
+          if (o.passedRim) return false;
+          const baseGap = (width + o.w) / 2 + 16;
+          const nearSamePath = Math.abs(x - o.x0) < baseGap || Math.abs(x - o.x) < baseGap;
+          if (!nearSamePath) return false;
+          // Prevent spawning close vertically or catching up along the same column
+          return o.y < rect.height * 0.36 || o.vy < vy * 0.95;
+        });
+
+        if (!blocked) {
+          recentSpawnLanes.push(lane);
+          if (recentSpawnLanes.length > 2) recentSpawnLanes.shift();
+          return x;
+        }
+      }
     }
     return null;
   }
@@ -1785,12 +1827,13 @@
     } else if (forceType === "golden-mandi") {
       isGoldenMandi = true;
     } else {
-      // 1. Roll Bomb Hazard if enabled and no bomb currently falling (exactly 2.5% chance, max 1 active)
-      const hasFallingBomb = fallingItems.some(i => i.isBomb);
+      // 1. Roll Bomb Hazard if enabled and fewer than maxActiveBombs (up to 3) are falling
+      const activeBombs = fallingItems.filter(i => i.isBomb).length;
+      const maxActiveBombs = Number.isFinite(GAME_CONFIG.maxActiveBombs) ? GAME_CONFIG.maxActiveBombs : 3;
       if (
         GAME_FEATURES.bomb &&
-        !hasFallingBomb &&
-        Math.random() < (GAME_CONFIG.bombSpawnChance || 0.025)
+        activeBombs < maxActiveBombs &&
+        Math.random() < (GAME_CONFIG.bombSpawnChance || 0.14)
       ) {
         isBomb = true;
       }
@@ -1823,17 +1866,17 @@
     const minSpeed = metrics.isMobile ? GAME_CONFIG.minFallSpeedMobile : GAME_CONFIG.minFallSpeedDesktop;
     const maxSpeed = metrics.isMobile ? GAME_CONFIG.maxFallSpeedMobile : GAME_CONFIG.maxFallSpeedDesktop;
     const heightScale = Math.max(0.85, Math.min(1.3, rect.height / 560));
-    const vy = (minSpeed + Math.random() * (maxSpeed - minSpeed)) * heightScale * difficulty.speed * (isBomb ? 1.05 : 1);
+    const vy = (minSpeed + Math.random() * (maxSpeed - minSpeed)) * heightScale * difficulty.speed * (isBomb ? 1.18 : 1);
 
-    // Tricky movement (only after 100 points, see DIFFICULTY_CURVE.tricky): a wide fast zigzag,
-    // or a surge that speeds the piece up part-way down. Bombs and forced spawns stay plain.
+    // Varied, smooth falling paths: gentle wave (zigzag), subtle diagonal drift, smooth surge, or soft curve.
     let trick = null;
-    if (!isBomb && !forceType && difficulty.tricky > 0 && Math.random() < difficulty.tricky) {
-      trick = Math.random() < 0.5 ? "zigzag" : "surge";
+    if (!forceType && difficulty.tricky > 0 && Math.random() < (isBomb ? difficulty.tricky * 0.5 : difficulty.tricky)) {
+      const r = Math.random();
+      trick = r < 0.38 ? "zigzag" : r < 0.74 ? "drift" : "surge";
     }
-    const swayAmp = isBomb ? 2
-      : trick === "zigzag" ? (metrics.isMobile ? 24 : 36) + Math.random() * (metrics.isMobile ? 12 : 20)
-      : 4 + Math.random() * 6;
+    const swayAmp = trick === "zigzag"
+      ? (metrics.isMobile ? 22 : 32) + Math.random() * (metrics.isMobile ? 16 : 20)
+      : isBomb ? 4 : 8 + Math.random() * 8;
     let x0 = findSpawnX(rect, w, swayAmp, vy);
     if (x0 === null) {
       if (!forceType) return null;
@@ -1841,6 +1884,14 @@
     }
     lastSpawnX = x0;
     itemsSpawnedTotal++;
+
+    const feintOffset = 0;
+    const driftDir = x0 > rect.width * 0.5 ? -1 : 1;
+    const driftVx = trick === "drift"
+      ? driftDir * ((metrics.isMobile ? 26 : 36) + Math.random() * (metrics.isMobile ? 22 : 28))
+      : (!isBomb && Math.random() < 0.45)
+        ? driftDir * ((metrics.isMobile ? 12 : 16) + Math.random() * 10)
+        : 0;
 
     let el;
     let img = null;
@@ -1872,9 +1923,13 @@
       rot: isBomb ? 0 : -30 + Math.random() * 60,
       vr: isBomb ? 0 : (Math.random() < 0.5 ? -1 : 1) * (15 + Math.random() * 35), // slow, calm spin
       swayAmp,
-      swayFreq: trick === "zigzag" ? 1.7 + Math.random() * 0.6 : 0.8 + Math.random() * 0.6,
-      surge: trick === "surge" ? 1.45 + Math.random() * 0.2 : 0, // speed multiplier reached after the surge point
-      surgeAt: 0.28 + Math.random() * 0.12, // share of the arena height where the surge starts
+      swayFreq: trick === "zigzag" ? 1.5 + Math.random() * 0.8 : 0.8 + Math.random() * 0.5,
+      surge: trick === "surge" ? 1.35 + Math.random() * 0.2 : 0, // smooth speed multiplier after surge point
+      surgeAt: 0.25 + Math.random() * 0.15, // share of the arena height where the surge starts
+      feintOffset,
+      feintAt: 0.28 + Math.random() * 0.14,
+      driftVx,
+      driftX: 0,
       trick,
       swayPhase: Math.random() * Math.PI * 2,
       passedRim: false,
@@ -2031,6 +2086,7 @@
     fallingItems = [];
     sinkingItems = [];
     lastSpawnX = -999;
+    recentSpawnLanes = [];
     lastFoodTypeId = null;
   }
 
@@ -2046,6 +2102,8 @@
     const rect = cachedPlayAreaRect;
     const areaHeight = getAreaHeight();
     const metrics = getPlayfieldMetrics();
+    const elapsedSeconds = roundStartTime > 0 ? Math.max(0, (now - roundStartTime) / 1000) : 0;
+    const timeSpeedMultiplier = getTimeSpeedMultiplier(elapsedSeconds);
 
     stepBucket(dt, rect, metrics);
 
@@ -2062,9 +2120,9 @@
     }
 
     // Rim line and opening width of the catch zone (shared with the on-screen guide)
-    const { rimY, openingHalf, bodyHalf, catchDepth } = getCatchGeometry(areaHeight, metrics);
-    const catchZone = { left: bucketX - bodyHalf, right: bucketX + bodyHalf, top: rimY, bottom: rimY + catchDepth };
-    const overlapThreshold = Number.isFinite(GAME_CONFIG.catchOverlapThreshold) ? GAME_CONFIG.catchOverlapThreshold : 0;
+    const { rimY, openingHalf, catchDepth } = getCatchGeometry(areaHeight, metrics);
+    const catchZone = { left: bucketX - openingHalf, right: bucketX + openingHalf, top: rimY, bottom: rimY + catchDepth };
+    const overlapThreshold = Number.isFinite(GAME_CONFIG.catchOverlapThreshold) ? GAME_CONFIG.catchOverlapThreshold : 0.35;
 
     for (let i = fallingItems.length - 1; i >= 0; i--) {
       const item = fallingItems[i];
@@ -2073,15 +2131,36 @@
       item.t += dt;
       // Soft entry: a new piece eases from 55% to full speed over its first ~0.35s instead of
       // appearing at full speed; after that it falls at its constant speed.
-      const entryEase = Math.min(1, 0.55 + item.t * 1.3);
+      const entryEase = Math.min(1, 0.75 + item.t * 2.0);
       // Surge pieces speed up smoothly once past their surge point (over ~15% of the arena height)
       let surgeBoost = 1;
       if (item.surge > 1) {
         const startY = areaHeight * item.surgeAt;
         if (item.y > startY) surgeBoost = 1 + (item.surge - 1) * Math.min(1, (item.y - startY) / (areaHeight * 0.15));
       }
-      item.y += item.vy * entryEase * surgeBoost * dt;
-      item.x = item.x0 + Math.sin(item.swayPhase + item.t * item.swayFreq) * item.swayAmp;
+      item.y += item.vy * entryEase * surgeBoost * timeSpeedMultiplier * dt;
+      let nextX = item.x0 + Math.sin(item.swayPhase + item.t * item.swayFreq) * item.swayAmp;
+      if (item.feintOffset) {
+        const feintStart = areaHeight * item.feintAt;
+        if (item.y > feintStart) {
+          const p = Math.min(1, (item.y - feintStart) / (areaHeight * 0.18));
+          const eased = p * p * (3 - 2 * p);
+          nextX += item.feintOffset * eased;
+        }
+      }
+      if (item.driftVx) {
+        item.driftX += item.driftVx * dt;
+        nextX += item.driftX;
+      }
+      const minX = item.w / 2 + 6;
+      const maxX = Math.max(minX, rect.width - item.w / 2 - 6);
+      if (item.driftVx && (nextX < minX || nextX > maxX)) {
+        item.driftVx = -item.driftVx;
+        nextX = Math.max(minX, Math.min(maxX, nextX));
+      } else {
+        nextX = Math.max(minX, Math.min(maxX, nextX));
+      }
+      item.x = nextX;
       item.rot += item.vr * dt;
 
       if (!item.passedRim) {
@@ -2432,7 +2511,9 @@
       rewardCard.classList.remove("is-loss", "is-offer-unlocked", "is-offer-revealed");
       rewardCard.setAttribute("aria-hidden", "false");
     }
-    if (rewardKicker) rewardKicker.textContent = "GAME OVER";
+    if (rewardKicker) {
+      rewardKicker.innerHTML = '<span class="reward-kicker-line">GAME</span> <span class="reward-kicker-line">OVER</span>';
+    }
     if (rewardOfferCard) rewardOfferCard.style.display = "none";
     if (rewardLossHeadline) rewardLossHeadline.style.display = "none";
 
@@ -3349,37 +3430,48 @@
       offerBadgeEl.style.display = "none";
     }
 
-    // Headline "YOUR OFFER IS / UNLOCKED!" is fixed two-line markup in index.html (second line in yellow)
+    const congratsAccentEl = document.querySelector(".offer-congrats-accent");
+    if (congratsAccentEl && offer.title) {
+      congratsAccentEl.textContent = offer.title;
+    }
+
     const congratsSubEl = document.getElementById("offer-congrats-sub");
     if (congratsSubEl) {
       congratsSubEl.textContent = "Enjoy your special reward!";
     }
 
     const offerTitleEl = document.getElementById("offer-title");
-    if (offerTitleEl && offer.title) {
-      // Two-tone hero: first word on its own line (white), the rest below it (yellow)
-      const words = String(offer.title).trim().split(/\s+/);
+    const heroText = String(offer.highlight || offer.title || "").trim();
+    if (offerTitleEl && heroText) {
       offerTitleEl.textContent = "";
-      const first = document.createElement("span");
-      first.className = "offer-title-line";
-      first.textContent = words[0];
-      offerTitleEl.appendChild(first);
-      if (words.length > 1) {
-        const rest = document.createElement("span");
-        rest.className = "offer-title-accent";
-        rest.textContent = words.slice(1).join(" ");
-        offerTitleEl.appendChild(rest);
+      offerTitleEl.classList.toggle("is-long-offer", heroText.length > 10);
+      if (offer.highlight) {
+        const accent = document.createElement("span");
+        accent.className = "offer-title-accent";
+        accent.textContent = heroText;
+        offerTitleEl.appendChild(accent);
+      } else {
+        const words = heroText.split(/\s+/);
+        const first = document.createElement("span");
+        first.className = "offer-title-line";
+        first.textContent = words[0];
+        offerTitleEl.appendChild(first);
+        if (words.length > 1) {
+          const rest = document.createElement("span");
+          rest.className = "offer-title-accent";
+          rest.textContent = words.slice(1).join(" ");
+          offerTitleEl.appendChild(rest);
+        }
       }
     }
 
-    // Tagline under the hero offer (the offer's badge text, e.g. "YOUR BROAST REWARD")
     const offerTaglineEl = document.querySelector("#offer-tagline span");
     if (offerTaglineEl) {
-      offerTaglineEl.textContent = offer.badge || "YOUR BROAST REWARD";
+      offerTaglineEl.textContent = offer.badge || "YOU WON";
     }
     const offerDescEl = document.getElementById("offer-description");
-    if (offerDescEl && offer.description) {
-      offerDescEl.textContent = offer.description;
+    if (offerDescEl) {
+      offerDescEl.textContent = offer.condition || offer.subtitle || offer.description || "";
     }
 
     const offerClaimCodeEl = document.getElementById("offer-claim-code");
@@ -3926,6 +4018,24 @@
     if (cbBm) cbBm.checked = Boolean(GAME_FEATURES.bomb);
   }
 
+  function previewOffer(offerId) {
+    if (!isLocalDev) return null;
+    const catalog = (typeof window !== "undefined" && Array.isArray(window.MOZON_OFFERS)) ? window.MOZON_OFFERS : [];
+    const target = catalog.find((o) => o && o.id === offerId) || catalog[0] || null;
+    if (!target) return null;
+    const previewClaim = {
+      claimId: "preview_" + target.id,
+      gameSessionId: "preview_" + target.id,
+      fullName: playerDisplayName || "Guest",
+      verifiedScore: 100,
+      offer: { ...target },
+      claimStatus: "unlocked",
+      createdAt: new Date().toISOString()
+    };
+    revealSpecialOffer(previewClaim);
+    return previewClaim;
+  }
+
   function testOfferUnlock(targetScore = 121) {
     if (!isLocalDev) {
       console.warn("Dev score injection requires NODE_ENV=test, development, or production with LOCAL_DEV=1.");
@@ -4041,6 +4151,7 @@
       closeClaimModal,
       handleClaimSubmit,
       revealSpecialOffer,
+      previewOffer,
       testOfferUnlock,
       savePlayerName,
       getPlayerDisplayName: () => playerDisplayName,

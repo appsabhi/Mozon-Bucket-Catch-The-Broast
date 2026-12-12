@@ -44,16 +44,16 @@ const GAME_CONFIG = {
   comboMultiplier: 2,           // x2 multiplier only (x3 and x4 removed)
 
   // Feature 3: Bomb Hazard
-  bombSpawnChance: 0.025,       // Exactly 2.5% probability
+  bombSpawnChance: 0.20,        // 20% probability
+  maxActiveBombs: 3,            // Allow up to 3 bombs falling at once
 
   // Core Game Rules (strictly preserved)
   missLimit: 5,                 // Exactly 5 misses ends game
   offerEligibilityScore: 100,   // Verified score needed to unlock offer
 
-  // Broast catch rule: share of the piece's area that must overlap the bucket's catching area.
-  // 0 = touch: any part of the piece touching the bucket (rim to base, full bucket width) catches it.
-  // (0.5 would be the stricter "at least 50% of the piece over the opening" rule.)
-  catchOverlapThreshold: 0
+  // Broast catch rule: share of the piece's area that must overlap the bucket's catching opening.
+  // 0.35 prevents outer-edge grazes while keeping catches reliable when the piece enters the opening.
+  catchOverlapThreshold: 0.35
 };
 
 /**
@@ -74,15 +74,15 @@ const GAME_CONFIG = {
  * noticeably harder and trickier the moment 100 is reached, then keeps rising to 250.
  */
 const DIFFICULTY_CURVE = [
-  { score: 0,   speed: 0.90, spawnMin: 0.80, spawnMax: 1.05, maxPieces: 3, mobilePieces: 3, tricky: 0 },    // easy start
-  { score: 25,  speed: 0.97, spawnMin: 0.75, spawnMax: 0.98, maxPieces: 4, mobilePieces: 4, tricky: 0 },
-  { score: 100, speed: 1.10, spawnMin: 0.62, spawnMax: 0.85, maxPieces: 5, mobilePieces: 5, tricky: 0 },    // reached just before 100
-  { score: 100, speed: 1.20, spawnMin: 0.56, spawnMax: 0.77, maxPieces: 6, mobilePieces: 5, tricky: 0.18 }, // at 100: instant step up
-  { score: 150, speed: 1.28, spawnMin: 0.52, spawnMax: 0.71, maxPieces: 6, mobilePieces: 5, tricky: 0.24 },
-  { score: 200, speed: 1.36, spawnMin: 0.48, spawnMax: 0.66, maxPieces: 6, mobilePieces: 6, tricky: 0.30 },
-  { score: 250, speed: 1.45, spawnMin: 0.44, spawnMax: 0.60, maxPieces: 7, mobilePieces: 6, tricky: 0.35 }  // cap: no further increase
+  { score: 0,   speed: 1.22, spawnMin: 0.48,  spawnMax: 0.66, maxPieces: 6,  mobilePieces: 5, tricky: 0.45 },
+  { score: 25,  speed: 1.28, spawnMin: 0.46,  spawnMax: 0.62, maxPieces: 7,  mobilePieces: 6, tricky: 0.55 },
+  { score: 100, speed: 1.44, spawnMin: 0.44,  spawnMax: 0.58, maxPieces: 8,  mobilePieces: 7, tricky: 0.68 },
+  { score: 100, speed: 1.54, spawnMin: 0.43,  spawnMax: 0.56, maxPieces: 9,  mobilePieces: 7, tricky: 0.78 },
+  { score: 150, speed: 1.64, spawnMin: 0.425, spawnMax: 0.54, maxPieces: 9,  mobilePieces: 7, tricky: 0.85 },
+  { score: 200, speed: 1.74, spawnMin: 0.42,  spawnMax: 0.52, maxPieces: 10, mobilePieces: 8, tricky: 0.90 },
+  { score: 250, speed: 1.84, spawnMin: 0.415, spawnMax: 0.50, maxPieces: 10, mobilePieces: 8, tricky: 0.95 }
 ];
-const DIFFICULTY_MOBILE_MAX_PIECES = 6; // hard cap on mobile, whatever the curve says
+const DIFFICULTY_MOBILE_MAX_PIECES = 8; // hard cap on mobile, whatever the curve says
 
 /**
  * Difficulty settings for a score: { speed, spawnMin, spawnMax, maxPieces, tricky }.
@@ -202,6 +202,22 @@ function calculateCatchPoints(itemType, consecutiveCatches = 0, features = GAME_
   };
 }
 
+/**
+ * Elapsed-time falling-speed multiplier (pure, frame-rate independent):
+ *   - First 25% (0..0.25): 1.00x (original falling speed)
+ *   - Middle 50% (0.25..0.75): smoothly rises 1.00x -> 1.13x (~13% above original)
+ *   - Final 25% (0.75..1.00): smoothly rises 1.13x -> 1.23x (~23% above original)
+ */
+const SPEED_PROGRESSION_DURATION_SECONDS = 90;
+
+function getTimeSpeedMultiplier(elapsedSeconds, durationSeconds = SPEED_PROGRESSION_DURATION_SECONDS) {
+  const duration = durationSeconds > 0 ? durationSeconds : SPEED_PROGRESSION_DURATION_SECONDS;
+  const p = Math.max(0, Math.min(1, (Number(elapsedSeconds) || 0) / duration));
+  if (p <= 0.25) return 1.0;
+  if (p <= 0.75) return 1.0 + ((p - 0.25) / 0.5) * 0.13;
+  return 1.13 + ((p - 0.75) / 0.25) * 0.10;
+}
+
 // Browser environment
 if (typeof window !== "undefined") {
   window.GAME_FEATURES = GAME_FEATURES;
@@ -210,6 +226,7 @@ if (typeof window !== "undefined") {
   window.getCatchOverlapRatio = getCatchOverlapRatio;
   window.evaluateBroastCatch = evaluateBroastCatch;
   window.getDifficulty = getDifficulty;
+  window.getTimeSpeedMultiplier = getTimeSpeedMultiplier;
 }
 
 // Node.js CommonJS environment
@@ -221,6 +238,8 @@ if (typeof module !== "undefined" && module.exports) {
     getCatchOverlapRatio,
     evaluateBroastCatch,
     DIFFICULTY_CURVE,
-    getDifficulty
+    getDifficulty,
+    SPEED_PROGRESSION_DURATION_SECONDS,
+    getTimeSpeedMultiplier
   };
 }

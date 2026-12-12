@@ -2,10 +2,11 @@
 @font-face { font-family: "Mosafin"; src: url("assets/custom%20fonts/mosafin-medium.otf") format("opentype"); font-weight: 400 500; font-style: normal; font-display: swap; }
 @font-face { font-family: "Mosafin"; src: url("assets/custom%20fonts/mosafin-semibold.otf") format("opentype"); font-weight: 600 700; font-style: normal; font-display: swap; }
 @font-face { font-family: "Mosafin"; src: url("assets/custom%20fonts/mosafin-black.otf") format("opentype"); font-weight: 800 900; font-style: normal; font-display: swap; }
+@font-face { font-family: "Work Sans"; src: url("assets/custom%20fonts/WorkSans-SemiBold.ttf") format("truetype"); font-weight: 600; font-style: normal; font-display: swap; }
 
 :root {
   /* ---- MOZON brand palette (exact values) ---- */
-  --mozon-red:#c8080e;          /* primary red: main background */
+  --mozon-red: #5c0204;         /* primary red: dark red main background */
   --mozon-yellow: #F6ED08;       /* electric yellow: headings, titles, score highlights, buttons */
   --mozon-soft-white: #FFFDF5;   /* secondary text, supporting information, light cards */
   --mozon-ink: #2B1717;          /* deep warm black: contrast, used sparingly */
@@ -2483,6 +2484,11 @@ body:not(.state-revealed):not(.state-results) .reward-card {
   margin: 0 auto;
 }
 
+.player-nav-brand-logo,
+.reward-unlock-tagline {
+  display: none;
+}
+
 .reward-result-header {
   display: flex;
   flex-direction: column;
@@ -2505,14 +2511,35 @@ body:not(.state-revealed):not(.state-results) .reward-card {
 
 .reward-kicker {
   font-family: var(--sans);
-  font-size: clamp(26px, 6.5vw, 34px);
+  font-size: clamp(34px, 8.2vw, 44px);
   font-weight: 900;
   letter-spacing: 0.05em;
   text-transform: uppercase;
-  color: var(--fg-strong);
+  color: #FFFFFF;
   margin: 0;
-  line-height: 1.15;
+  padding-left: 0.05em;
+  line-height: 0.94;
+  text-align: center;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  paint-order: stroke fill;
+  -webkit-text-stroke: 7px var(--mozon-red);
+  text-shadow:
+    -2px -2px 0 var(--mozon-red-deep),
+    2px -2px 0 var(--mozon-red-deep),
+    -2px 2px 0 var(--mozon-red-deep),
+    2px 2px 0 var(--mozon-red-deep),
+    0 3px 0 var(--mozon-red-deep),
+    0 5px 0 var(--mozon-red-deep),
+    -2px 5px 0 var(--mozon-red-deep),
+    2px 5px 0 var(--mozon-red-deep),
+    0 9px 14px rgba(43, 23, 23, 0.45);
   animation: heading-breathe-zoom 1.8s ease-in-out infinite;
+}
+
+.reward-kicker-line {
+  display: block;
 }
 
 .kicker-star {
@@ -2541,10 +2568,31 @@ body:not(.state-revealed):not(.state-results) .reward-card {
   display: none !important;
 }
 
+.reward-card.is-offer-unlocked .reward-content-center {
+  gap: clamp(18px, 3vh, 28px);
+  padding: clamp(12px, 2.5vh, 24px) 0;
+}
+
 .reward-card.is-offer-unlocked .reward-result-header {
   display: flex !important;
   flex-direction: column;
   align-items: center;
+  gap: 8px;
+  margin-bottom: 0;
+}
+
+.reward-card.is-offer-unlocked .reward-kicker-badge {
+  margin: 0 0 6px;
+}
+
+.reward-card.is-offer-unlocked .reward-score-card {
+  padding: 8px 16px;
+  margin: 0;
+}
+
+.reward-card.is-offer-unlocked .reward-score-summary {
+  margin: 12px 0 0;
+  line-height: 1.55;
 }
 
 .reward-card.is-offer-unlocked .reward-locked-wrap {
@@ -2553,6 +2601,25 @@ body:not(.state-revealed):not(.state-results) .reward-card {
 
 .reward-card.is-offer-unlocked .reward-unlock-banner {
   display: flex !important;
+  flex-direction: column;
+  width: 100%;
+  max-width: 420px;
+  margin: 4px auto 0;
+  gap: 12px;
+}
+
+.reward-card.is-offer-unlocked .unlock-offer-btn {
+  width: 100%;
+  max-width: 420px;
+  min-height: 52px;
+  padding: 14px 28px;
+  font-size: 13.5px;
+  letter-spacing: 0.14em;
+}
+
+.reward-card.is-offer-unlocked .reward-actions {
+  margin: 4px auto 0;
+  gap: 16px;
 }
 
 .reward-card.is-offer-unlocked .reward-offer-card {
@@ -4395,17 +4462,18 @@ body:not(.is-authenticated) > .page-wrap { visibility: hidden; }
   top: 0;
   left: 50%;
   transform: translateX(-50%);
-  height: 32px;
+  height: auto;
+  min-height: 32px;
   margin: 0;
   gap: 6px;
-  white-space: nowrap;
 }
 
 .white-container .reward-card.is-loss .reward-kicker {
   font-size: 14px;
   font-weight: 600;
   letter-spacing: 0.06em;
-  line-height: 1;
+  line-height: 0.96;
+  text-align: center;
 }
 
 .white-container .reward-card.is-loss .kicker-star {
@@ -4616,34 +4684,38 @@ body:not(.is-authenticated) > .page-wrap { visibility: hidden; }
   .white-container .reward-card.is-loss {
     flex: 1 1 auto;
     min-height: 0;
-    padding: 16px 0;
+    padding: clamp(10px, 2vh, 18px) 12px;
     justify-content: center;
+    box-sizing: border-box;
   }
 
   .white-container .reward-card.is-loss .reward-logo-wrap {
+    position: static;
+    top: 0;
     height: auto;
-    margin: 0 0 14px;
+    margin: 0 0 clamp(10px, 2vh, 18px);
     transform: none;
   }
 
   .white-container .reward-card.is-loss .reward-logo {
-    height: clamp(78px, 9.5vh, 82px);
-    max-width: 210px;
+    height: clamp(54px, 7.5vh, 68px);
+    max-width: 180px;
   }
 
   .white-container .reward-card.is-loss .reward-kicker-badge {
     position: static;
     left: auto;
     height: auto;
-    margin: 0 0 18px;
+    margin: 0 0 clamp(14px, 2.5vh, 22px);
     gap: 8px;
     transform: none;
   }
 
   .white-container .reward-card.is-loss .reward-kicker {
-    font-size: clamp(25px, 7vw, 28px);
-    font-weight: 800;
-    line-height: 1.15;
+    font-size: clamp(26px, 7.5vw, 32px);
+    font-weight: 900;
+    letter-spacing: 0.06em;
+    line-height: 1.1;
   }
 
   .white-container .reward-card.is-loss .kicker-star {
@@ -4653,15 +4725,91 @@ body:not(.is-authenticated) > .page-wrap { visibility: hidden; }
   .white-container .reward-card.is-loss .reward-content-center {
     flex: 0 0 auto;
     justify-content: flex-start;
-    margin: 0;
+    width: 100%;
+    max-width: 340px;
+    margin: 0 auto;
+  }
+
+  .white-container .reward-card.is-loss .reward-score-label {
+    font-size: 11px;
+    font-weight: 700;
+    letter-spacing: 0.16em;
+    margin: 0 0 6px;
+  }
+
+  .white-container .reward-card.is-loss .reward-score-number {
+    font-size: clamp(56px, 16vw, 72px);
+    font-weight: 800;
+    line-height: 1;
+    margin: 2px 0;
+  }
+
+  .white-container .reward-card.is-loss .reward-score-detail {
+    margin: 10px 0 0;
+    max-width: 280px;
+    font-size: clamp(13px, 3.6vw, 14px);
+    line-height: 1.45;
   }
 
   .white-container .reward-card.is-loss .reward-divider {
-    margin: 18px 0 16px;
+    display: none;
+  }
+
+  .white-container .reward-card.is-loss .reward-locked-wrap {
+    margin: clamp(18px, 3vh, 26px) 0 0;
+  }
+
+  .white-container .reward-card.is-loss .offer-locked-btn {
+    font-size: clamp(14px, 4vw, 16px);
+    font-weight: 700;
+    letter-spacing: 0.06em;
+    gap: 6px;
+  }
+
+  .white-container .reward-card.is-loss .reward-score-summary {
+    margin: 6px 0 0;
+    max-width: 270px;
+    font-size: clamp(12.5px, 3.4vw, 13.5px);
+    line-height: 1.5;
   }
 
   .white-container .reward-card.is-loss .reward-actions {
-    margin-top: 24px;
+    flex-direction: column;
+    justify-content: center;
+    align-items: center;
+    gap: 12px;
+    width: 100%;
+    max-width: 280px;
+    margin: clamp(22px, 3.5vh, 32px) auto 0;
+    padding: 0;
+    background: transparent;
+    border: none;
+    border-radius: 0;
+  }
+
+  .white-container .reward-card.is-loss .play-again-btn {
+    order: 1;
+    width: min(100%, 260px);
+    min-height: 48px;
+    padding: 12px 24px;
+    font-size: 13px;
+    font-weight: 700;
+    letter-spacing: 0.08em;
+  }
+
+  .white-container .reward-card.is-loss .play-again-btn .play-again-icon {
+    width: 14px;
+    height: 14px;
+  }
+
+  .white-container .reward-card.is-loss .result-leaderboard-btn {
+    order: 2;
+    min-height: 44px;
+    padding: 6px 12px;
+    font-size: 11.5px;
+    font-weight: 600;
+    letter-spacing: 0.06em;
+    opacity: 0.85;
   }
 }
 
@@ -4672,23 +4820,24 @@ body:not(.is-authenticated) > .page-wrap { visibility: hidden; }
   }
 
   .white-container .reward-card.is-loss .reward-logo-wrap {
-    margin-bottom: 8px;
+    margin-bottom: 6px;
   }
 
   .white-container .reward-card.is-loss .reward-logo {
-    height: 58px;
+    height: 52px;
   }
 
   .white-container .reward-card.is-loss .reward-kicker-badge {
-    margin-bottom: 10px;
+    margin-bottom: 8px;
   }
 
-  .white-container .reward-card.is-loss .reward-divider {
-    margin: 10px 0 8px;
+  .white-container .reward-card.is-loss .reward-locked-wrap {
+    margin-top: 10px;
   }
 
   .white-container .reward-card.is-loss .reward-actions {
     margin-top: 12px;
+    gap: 6px;
   }
 }
 
@@ -4779,13 +4928,6 @@ body:not(.is-authenticated) > .page-wrap { visibility: hidden; }
   .white-container .reward-card.is-loss .reward-logo-wrap {
     height: 40px;
     flex-basis: 40px;
-  }
-}
-
-@media (max-width: 600px) {
-  .white-container .reward-card.is-loss .reward-logo-wrap {
-    position: relative;
-    top: -8px;
   }
 }
 
@@ -5087,7 +5229,7 @@ body.is-authenticated:not(.auth-pending) > .page-wrap {
 .offer-diamond-divider { display: none; }
 
 body.state-revealed {
-  background: #E00000;
+  background: #5c0204;
   --reveal-font: "Mosafin", "Montserrat", var(--sans);
   --reveal-frame: rgba(255, 196, 0, 0.55);
 }
@@ -5098,7 +5240,7 @@ body.state-revealed .page-wrap {
   min-height: calc(100vh - 24px);
   min-height: calc(100dvh - 24px);
   margin: 12px auto;
-  padding: 22px clamp(18px, 6vw, 36px) 26px;
+  padding: clamp(22px, 4vh, 32px) clamp(20px, 6vw, 40px) clamp(26px, 4vh, 34px);
   border: 1px solid var(--reveal-frame);
   border-radius: 30px;
   justify-content: flex-start;
@@ -5144,7 +5286,7 @@ body.state-revealed .reward-card { background: none; border: 0; box-shadow: none
 /* Game Over / score screens: centre the content vertically between the logo and the bottom.
    Only the (taller) revealed-offer view stays top-aligned. */
 body.state-revealed .reward-content-center { flex: 1 1 auto; justify-content: center; }
-body.state-revealed .reward-card.is-offer-revealed .reward-content-center { justify-content: flex-start; }
+body.state-revealed .reward-card.is-offer-revealed .reward-content-center { justify-content: flex-start; padding: clamp(8px, 2vh, 20px) 0 8px; }
 body.state-revealed .reward-logo-wrap { margin: 0 0 4px; }
 body.state-revealed .reward-logo { height: clamp(52px, 8vh, 64px); max-width: 170px; }
 
@@ -5164,7 +5306,7 @@ body.state-revealed .reward-offer-card::before,
 body.state-revealed .reward-offer-card::after { display: none; }
 
 /* Trophy + headline */
-body.state-revealed .offer-congrats-section { margin: 26px 0 0; padding: 0; background: none; border: 0; }
+body.state-revealed .offer-congrats-section { margin: clamp(20px, 3.2vh, 32px) 0 0; padding: 0 8px; background: none; border: 0; }
 body.state-revealed .offer-trophy {
   display: inline-flex;
   margin: 0 auto 18px;
@@ -5179,7 +5321,7 @@ body.state-revealed .offer-congrats-heading {
   display: flex;
   flex-direction: column;
   align-items: center;
-  gap: 8px;
+  gap: 10px;
   margin: 0;
   font-family: var(--reveal-font);
   text-shadow: none;
@@ -5205,7 +5347,7 @@ body.state-revealed .offer-congrats-accent {
 body.state-revealed .offer-congrats-sub {
   margin: 14px 0 0;
   color: var(--mozon-soft-white);
-  font: 500 13px/1.4 var(--reveal-font);
+  font: 500 13.5px/1.5 var(--reveal-font);
   text-shadow: none;
 }
 
@@ -5215,7 +5357,7 @@ body.state-revealed .offer-diamond-divider {
   align-items: center;
   justify-content: center;
   gap: 10px;
-  margin: 30px auto 34px;
+  margin: clamp(26px, 4vh, 38px) auto;
 }
 body.state-revealed .offer-diamond-divider span {
   width: 46px;
@@ -5235,13 +5377,13 @@ body.state-revealed .offer-details-section {
   flex-direction: column;
   align-items: center;
   margin: 0;
-  padding: 0;
+  padding: 0 8px;
   background: none;
   border: 0;
   box-shadow: none;
 }
 body.state-revealed .offer-tagline {
-  margin: 0 0 24px;
+  margin: 0 0 22px;
   padding: 0 0 0 0.3em;
   color: var(--mozon-yellow);
   font: 600 10.5px/1.2 var(--reveal-font);
@@ -5256,9 +5398,9 @@ body.state-revealed .reward-card.is-offer-revealed .reward-offer-title {
   display: flex;
   flex-direction: column;
   align-items: center;
-  gap: 6px;
+  gap: 8px;
   margin: 0;
-  font: 600 clamp(22px, 7vw, 30px)/1.1 var(--reveal-font);
+  font: 600 clamp(22px, 7vw, 30px)/1.14 var(--reveal-font);
   letter-spacing: 0.08em;
   text-transform: uppercase;
   background: none;
@@ -5270,10 +5412,10 @@ body.state-revealed .reward-card.is-offer-revealed .reward-offer-title {
 body.state-revealed .offer-title-line { color: var(--mozon-soft-white); }
 body.state-revealed .offer-title-accent { color: var(--mozon-yellow); }
 body.state-revealed .reward-offer-desc {
-  max-width: 262px; /* keeps "dine-in" together on the second line */
-  margin: 22px auto 0;
+  max-width: 310px;
+  margin: 20px auto 0;
   color: var(--mozon-soft-white);
-  font: 500 13px/1.75 var(--reveal-font);
+  font: 500 13.5px/1.7 var(--reveal-font);
   opacity: 1;
 }
 
@@ -5282,8 +5424,8 @@ body.state-revealed .offer-redeem-section {
   display: flex;
   flex-direction: column;
   align-items: center;
-  margin: 42px 0 0;
-  padding: 0;
+  margin: clamp(30px, 4.5vh, 44px) 0 0;
+  padding: 0 8px;
   background: none;
   border: 0;
   box-shadow: none;
@@ -5306,7 +5448,7 @@ body.state-revealed .offer-redeem-footer {
   gap: 10px;
   width: auto;
   margin: 0;
-  padding: 11px 18px;
+  padding: 12px 22px;
   border: 1px solid var(--reveal-frame);
   border-radius: 999px;
   background: none;
@@ -5322,8 +5464,8 @@ body.state-revealed .offer-redeem-footer svg { color: var(--mozon-yellow); }
 body.state-revealed .reward-actions {
   width: 100%;
   max-width: 420px;
-  margin: 24px auto 0;
-  gap: 16px;
+  margin: clamp(26px, 4vh, 36px) auto 0;
+  gap: 18px;
   align-items: center;
 }
 body.state-revealed .play-again-btn {
@@ -5356,6 +5498,361 @@ body.state-revealed .result-leaderboard-btn:hover { background: none; color: var
 body.state-revealed .result-leaderboard-btn .btn-icon { display: none; }
 body.state-revealed .result-leaderboard-btn .btn-icon-trophy { display: inline-block; color: var(--mozon-yellow); }
 
+@media (max-width: 600px) {
+  /* Mobile Offer Unlocked / Revealed redesign (content below header only; header untouched) */
+  body.state-revealed .reward-card.is-offer-revealed .reward-content-center {
+    justify-content: center;
+    padding: clamp(10px, 2vh, 18px) 0 8px;
+  }
+
+  body.state-revealed .reward-card.is-offer-revealed .reward-offer-card {
+    max-width: 100%;
+  }
+
+  body.state-revealed .reward-card.is-offer-revealed .offer-congrats-section {
+    margin: 0;
+    padding: 0 4px;
+  }
+
+  body.state-revealed .reward-card.is-offer-revealed .offer-trophy {
+    width: 46px;
+    height: 46px;
+    margin: 0 auto 14px;
+    border-radius: 50%;
+    background: rgba(246, 237, 8, 0.14);
+    border: 1px solid rgba(246, 237, 8, 0.45);
+    align-items: center;
+    justify-content: center;
+  }
+
+  body.state-revealed .reward-card.is-offer-revealed .offer-congrats-heading {
+    gap: 0;
+  }
+
+  body.state-revealed .reward-card.is-offer-revealed .offer-congrats-line {
+    display: none;
+  }
+
+  body.state-revealed .reward-card.is-offer-revealed .offer-congrats-accent {
+    font-family: "Work Sans", var(--reveal-font);
+    font-size: clamp(22px, 6.4vw, 28px);
+    font-weight: 700;
+    letter-spacing: 0.08em;
+    line-height: 1.1;
+    color: var(--mozon-yellow);
+  }
+
+  body.state-revealed .reward-card.is-offer-revealed .offer-congrats-sub {
+    display: none;
+  }
+
+  body.state-revealed .reward-card.is-offer-revealed .offer-diamond-divider {
+    display: none;
+  }
+
+  body.state-revealed .reward-card.is-offer-revealed .offer-details-section {
+    width: 100%;
+    margin: clamp(20px, 3.6vh, 30px) auto 0;
+    padding: clamp(24px, 4.4vh, 34px) 20px;
+    background: linear-gradient(180deg, rgba(110, 0, 6, 0.6) 0%, rgba(76, 0, 4, 0.78) 100%);
+    border: 1px solid rgba(246, 237, 8, 0.48);
+    border-radius: 22px;
+    box-shadow: 0 14px 32px rgba(45, 0, 3, 0.34), inset 0 1px 0 rgba(255, 253, 245, 0.12);
+    box-sizing: border-box;
+  }
+
+  body.state-revealed .reward-card.is-offer-revealed .offer-tagline {
+    margin: 0 0 12px;
+    padding: 0;
+    border: 0;
+    background: none;
+    font-family: "Work Sans", var(--reveal-font);
+    font-size: clamp(12px, 3.3vw, 14px);
+    font-weight: 700;
+    letter-spacing: 0.24em;
+    color: rgba(255, 253, 245, 0.92);
+  }
+
+  body.state-revealed .reward-card.is-offer-revealed .offer-tagline span {
+    margin-right: -0.24em;
+  }
+
+  body.state-revealed .reward-card.is-offer-revealed .reward-offer-title {
+    gap: 4px;
+    font-family: "Mosafin", var(--reveal-font);
+    font-size: clamp(44px, 13.5vw, 58px);
+    font-weight: 800;
+    line-height: 1.04;
+    letter-spacing: 0.02em;
+    color: var(--mozon-yellow);
+    text-wrap: balance;
+  }
+
+  body.state-revealed .reward-card.is-offer-revealed .reward-offer-title.is-long-offer {
+    font-size: clamp(24px, 7vw, 32px);
+    line-height: 1.16;
+    letter-spacing: 0.03em;
+  }
+
+  body.state-revealed .reward-card.is-offer-revealed .reward-offer-desc {
+    max-width: 280px;
+    margin: 12px auto 0;
+    font-family: "Work Sans", var(--reveal-font);
+    font-size: clamp(12.5px, 3.5vw, 15px);
+    font-weight: 700;
+    letter-spacing: 0.16em;
+    line-height: 1.45;
+    color: var(--mozon-soft-white);
+  }
+
+  body.state-revealed .reward-card.is-offer-revealed .offer-redeem-section {
+    margin: clamp(20px, 3.6vh, 30px) 0 0;
+    padding: 0;
+  }
+
+  body.state-revealed .reward-card.is-offer-revealed .offer-redeem-heading {
+    display: none;
+  }
+
+  body.state-revealed .reward-card.is-offer-revealed .offer-redeem-footer {
+    padding: 11px 18px;
+    border: 1px solid rgba(255, 253, 245, 0.35);
+    background: rgba(80, 0, 4, 0.32);
+    font-size: 10px;
+    letter-spacing: 0.13em;
+    max-width: 100%;
+    box-sizing: border-box;
+  }
+
+  body.state-revealed .reward-card.is-offer-revealed .reward-actions {
+    margin: clamp(18px, 3.2vh, 26px) auto 0;
+    gap: 12px;
+  }
+
+  body.state-revealed .reward-card.is-offer-revealed .play-again-btn {
+    width: min(100%, 300px);
+    min-height: 48px;
+    font-size: 13px;
+    letter-spacing: 0.22em;
+    box-shadow: 0 8px 20px rgba(70, 0, 4, 0.26);
+  }
+
+  body.state-revealed .reward-card.is-offer-revealed .result-leaderboard-btn {
+    min-height: 44px;
+    padding: 8px 12px;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    border-bottom: 1px solid rgba(246, 237, 8, 0.45);
+  }
+}
+
+@media (max-width: 600px) and (max-height: 600px) {
+  body.state-revealed .reward-card.is-offer-revealed .offer-trophy {
+    width: 40px;
+    height: 40px;
+    margin-bottom: 10px;
+  }
+
+  body.state-revealed .reward-card.is-offer-revealed .offer-details-section {
+    margin-top: 14px;
+    padding: 18px 16px;
+  }
+
+  body.state-revealed .reward-card.is-offer-revealed .offer-tagline {
+    margin-bottom: 8px;
+  }
+
+  body.state-revealed .reward-card.is-offer-revealed .offer-redeem-section {
+    margin-top: 14px;
+  }
+
+  body.state-revealed .reward-card.is-offer-revealed .reward-actions {
+    margin-top: 14px;
+    gap: 8px;
+  }
+
+  body.state-revealed .reward-card.is-offer-revealed .play-again-btn {
+    min-height: 44px;
+  }
+}
+
+@media (max-width: 600px) {
+  /* Mobile Game Over: no logo, "SCORE" label, centered group, side-by-side bottom row */
+  body.state-revealed:has(.reward-card:not(.is-offer-revealed)) .page-wrap,
+  body.state-results:has(.reward-card:not(.is-offer-revealed)) .page-wrap {
+    justify-content: flex-start;
+  }
+
+  body.state-revealed .reward-card:not(.is-offer-revealed) .reward-logo-wrap,
+  body.state-results .reward-card:not(.is-offer-revealed) .reward-logo-wrap {
+    display: none;
+  }
+
+  body.state-revealed .reward-card:not(.is-offer-revealed) .reward-content-center,
+  body.state-results .reward-card:not(.is-offer-revealed) .reward-content-center {
+    flex: 1 1 auto;
+    justify-content: center;
+    align-items: center;
+    text-align: center;
+    gap: 0;
+    padding: 0 0 clamp(34px, 7vh, 64px);
+  }
+
+  body.state-revealed .reward-card.is-offer-unlocked .reward-result-header {
+    gap: 0;
+    margin-bottom: 0;
+  }
+
+  body.state-revealed .reward-card:not(.is-offer-revealed) .reward-kicker-badge {
+    margin: 0 auto clamp(22px, 4vh, 36px);
+  }
+
+  body.state-revealed .reward-card:not(.is-offer-revealed) .reward-kicker {
+    font-family: "Work Sans", var(--sans);
+    font-size: clamp(44px, 11.8vw, 56px);
+    font-weight: 800;
+  }
+
+  body.state-revealed .reward-card.is-offer-unlocked .reward-score-card {
+    padding: 0 12px;
+    margin: 0 auto;
+  }
+
+  body.state-revealed .reward-card:not(.is-offer-revealed) .reward-score-label,
+  body.state-results .reward-card:not(.is-offer-revealed) .reward-score-label {
+    font-size: 0;
+    letter-spacing: 0;
+    margin-bottom: 6px;
+  }
+
+  body.state-revealed .reward-card:not(.is-offer-revealed) .reward-score-label::before,
+  body.state-results .reward-card:not(.is-offer-revealed) .reward-score-label::before {
+    content: "SCORE";
+    font-family: "Mosafin", var(--sans);
+    font-size: clamp(11.5px, 2.9vw, 13px);
+    font-weight: 600;
+    letter-spacing: 0.22em;
+  }
+
+  body.state-revealed .reward-card:not(.is-offer-revealed) .reward-score-number,
+  body.state-results .reward-card:not(.is-offer-revealed) .reward-score-number {
+    font-size: clamp(54px, 13.5vw, 74px);
+  }
+
+  body.state-revealed .reward-card.is-offer-unlocked .reward-score-summary {
+    display: none;
+  }
+
+  body.state-revealed .reward-card.is-offer-unlocked .reward-unlock-tagline,
+  body.state-results .reward-card.is-offer-unlocked .reward-unlock-tagline {
+    display: block;
+    margin: clamp(14px, 2.8vh, 22px) auto 0;
+    padding-bottom: clamp(10px, 2vh, 18px);
+    max-width: 320px;
+    font-family: "Work Sans", var(--sans);
+    font-size: clamp(11.5px, 3vw, 13.5px);
+    font-weight: 600;
+    line-height: 1.45;
+    letter-spacing: 0.04em;
+    color: var(--mozon-soft-white);
+    text-align: center;
+  }
+
+  body.state-revealed .reward-card.is-offer-unlocked .reward-unlock-banner {
+    width: 100%;
+    max-width: 272px;
+    margin: clamp(24px, 4.4vh, 38px) auto 0;
+    align-items: center;
+    gap: 10px;
+  }
+
+  body.state-revealed .reward-card.is-loss .reward-locked-wrap {
+    margin: clamp(28px, 5vh, 44px) auto 0;
+  }
+
+  body.state-revealed .reward-card.is-offer-unlocked .unlock-offer-btn {
+    width: min(100%, 272px);
+    max-width: 272px;
+    min-height: 48px;
+    padding: 12px 24px;
+    font-family: "Mosafin", var(--sans);
+    font-size: 13.5px;
+    font-weight: 600;
+    letter-spacing: 0.12em;
+    margin: 0 auto;
+  }
+
+  body.state-revealed .reward-card:not(.is-offer-revealed) .reward-actions {
+    display: flex;
+    flex-direction: row;
+    flex-wrap: nowrap;
+    justify-content: center;
+    align-items: center;
+    width: 100%;
+    max-width: 360px;
+    margin: clamp(20px, 3.6vh, 30px) auto 0;
+    gap: clamp(8px, 2.5vw, 14px);
+  }
+
+  body.state-revealed .reward-card:not(.is-offer-revealed) .play-again-btn,
+  body.state-revealed .reward-card:not(.is-offer-revealed) .result-leaderboard-btn {
+    flex: 0 1 auto;
+    width: auto;
+    max-width: none;
+    height: 44px;
+    min-height: 44px;
+    min-width: 0;
+    padding: 0 clamp(9px, 2.8vw, 16px);
+    margin: 0;
+    border-radius: 999px;
+    font-family: "Mosafin", var(--sans);
+    font-size: clamp(10.2px, 2.85vw, 12px);
+    font-weight: 600;
+    letter-spacing: clamp(0.04em, 0.2vw, 0.1em);
+    white-space: nowrap;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    gap: 5px;
+    box-sizing: border-box;
+  }
+
+  body.state-revealed .reward-card:not(.is-offer-revealed) .play-again-btn .play-again-icon,
+  body.state-revealed .reward-card:not(.is-offer-revealed) .result-leaderboard-btn .btn-icon-trophy {
+    width: 13px;
+    height: 13px;
+    flex-shrink: 0;
+  }
+
+  body.state-revealed .reward-card:not(.is-offer-revealed) .result-leaderboard-btn {
+    border: 1px solid var(--reveal-frame);
+  }
+}
+
+@media (max-width: 600px) and (max-height: 600px) {
+  body.state-revealed:has(.reward-card:not(.is-offer-revealed)) .page-wrap {
+    padding-top: 16px;
+    padding-bottom: 16px;
+  }
+
+  body.state-revealed .reward-card:not(.is-offer-revealed) .reward-content-center {
+    padding-bottom: 12px;
+  }
+
+  body.state-revealed .reward-card:not(.is-offer-revealed) .reward-kicker-badge {
+    margin-bottom: 16px;
+  }
+
+  body.state-revealed .reward-card.is-offer-unlocked .reward-unlock-banner {
+    margin-top: 24px;
+  }
+
+  body.state-revealed .reward-card:not(.is-offer-revealed) .reward-actions {
+    margin-top: 14px;
+  }
+}
+
 @media (min-width: 700px) {
   body.state-revealed .page-wrap { margin-top: 24px; margin-bottom: 24px; min-height: calc(100dvh - 48px); }
 }
@@ -5373,9 +5870,7 @@ body.state-intro {
   --hb-red-ring: #a0060b;
   --hb-maroon: #6e0a0d;
   --hb-cream: #ffeed6;
-  background:
-    radial-gradient(ellipse 90% 60% at 50% 42%, #d90d14 0%, rgba(217, 13, 20, 0) 70%),
-    linear-gradient(180deg, #c8080e 0%, #c3070d 55%, #b0060b 100%);
+  background: #5c0204;
   background-attachment: fixed;
 }
 
@@ -5718,9 +6213,7 @@ body.state-playing {
   --gp-card-top: #3c2526;
   --gp-card-mid: #2f1d1e;
   --gp-card-bottom: #251516;
-  background:
-    radial-gradient(ellipse 90% 60% at 50% 40%, #d60c13 0%, rgba(214, 12, 19, 0) 70%),
-    linear-gradient(180deg, #c8080e 0%, #c3070d 60%, #ad060b 100%);
+  background: #5c0204;
 }
 
 body.state-playing .page-wrap {
@@ -6029,4 +6522,103 @@ body.state-playing .footer-dot { color: var(--mozon-yellow); }
    (Specificity beats the per-screen "display: flex !important" footer rules.) */
 html body .page-wrap > .footer-note {
   display: none !important;
+}
+
+/* Shared mobile header across all pages (avatar + name, white MOZON logo, icon-only Home & Log out) */
+@media (max-width: 600px) {
+  body .page-wrap .player-nav {
+    margin-bottom: 0;
+    align-items: center;
+  }
+
+  body.state-playing .page-wrap .player-nav {
+    padding: 8px 4px 16px;
+  }
+
+  body .page-wrap .player-nav-brand-logo {
+    display: block;
+    width: auto;
+    height: clamp(28px, 8.2vw, 36px);
+    max-width: clamp(82px, 27vw, 108px);
+    object-fit: contain;
+    flex-shrink: 0;
+    background: transparent;
+    border: 0;
+    box-shadow: none;
+  }
+
+  body .page-wrap .player-nav-identity {
+    min-height: 38px;
+    gap: 8px;
+    padding: 0 clamp(12px, 3.5vw, 16px) 0 6px;
+    font-size: clamp(12px, 3.5vw, 13.5px);
+  }
+
+  body .page-wrap .player-nav-label {
+    display: none;
+  }
+
+  body .page-wrap .player-nav-avatar {
+    width: 26px;
+    height: 26px;
+    font-size: 13px;
+  }
+
+  body .page-wrap .player-nav-link {
+    width: 38px;
+    min-width: 38px;
+    height: 38px;
+    padding: 0;
+    justify-content: center;
+  }
+
+  body .page-wrap .player-nav-link .player-nav-icon {
+    display: inline-block;
+    width: 17px;
+    height: 17px;
+  }
+
+  body .page-wrap .player-nav-link > span {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    padding: 0;
+    margin: -1px;
+    overflow: hidden;
+    clip: rect(0, 0, 0, 0);
+    white-space: nowrap;
+    border: 0;
+  }
+
+  body.state-intro .intro-logo-wrap,
+  body.state-playing .brand-header,
+  body.state-revealed .reward-logo-wrap,
+  body.state-results .reward-logo-wrap {
+    display: none !important;
+  }
+}
+
+/* All titles use Work Sans SemiBold (WorkSans-SemiBold.ttf) */
+.intro-title,
+body.state-intro .intro-title,
+.game-title,
+.howto-title,
+.reward-kicker,
+.white-container .reward-card.is-loss .reward-kicker,
+.results-title,
+.offer-congrats-heading,
+body.state-revealed .offer-congrats-accent,
+.reward-offer-title,
+body.state-revealed .reward-card.is-offer-revealed .reward-offer-title,
+.unlock-headline,
+.pause-title,
+.modal-title,
+.login-card h1,
+.offer-redeem-heading,
+body.state-revealed .offer-redeem-heading,
+.howto-step-text h3,
+.hud-title-main,
+.milestone-title {
+  font-family: "Work Sans", var(--font-display);
+  font-weight: 600;
 }
