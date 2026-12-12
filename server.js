@@ -1410,6 +1410,52 @@ async function handleRequest(req, res) {
   }
 
   // MSG91 verified-token exchange and persistent player cookie sessions.
+async function getPlayerAssignedReward(playerId) {
+  if (!playerId) return null;
+  try {
+    const rewardRow = await db.queryOne(`
+      SELECT l.assigned_offer_id, l.game_session_id, l.score,
+             oc.claim_id, oc.full_name, oc.verified_score,
+             oc.offer_id, oc.offer_title, oc.offer_badge, oc.offer_message,
+             oc.offer_condition, oc.discount_percent, oc.min_order_value,
+             oc.claim_status, oc.created_at
+      FROM leaderboard l
+      LEFT JOIN offer_claims oc ON oc.game_session_id = l.game_session_id
+      WHERE l.player_id = $1 AND l.assigned_offer_id IS NOT NULL
+      ORDER BY l.submitted_at DESC, l.id DESC
+      LIMIT 1
+    `, [playerId]);
+    const offer = rewardRow && rewardRow.assigned_offer_id ? getOfferById(rewardRow.assigned_offer_id) : null;
+    if (!offer) return null;
+    const latestClaim = rewardRow.claim_id ? {
+      claimId: rewardRow.claim_id,
+      gameSessionId: rewardRow.game_session_id,
+      fullName: rewardRow.full_name,
+      verifiedScore: rewardRow.verified_score,
+      offer: buildOfferPayload(rewardRow),
+      claimStatus: rewardRow.claim_status,
+      createdAt: rewardRow.created_at
+    } : null;
+    return {
+      id: offer.id,
+      title: offer.title,
+      badge: offer.badge,
+      highlight: offer.highlight,
+      subtitle: offer.subtitle,
+      message: offer.message,
+      condition: offer.condition || "",
+      discountPercent: offer.discountPercent,
+      minOrderValue: offer.minOrderValue,
+      gameSessionId: rewardRow.game_session_id || null,
+      verifiedScore: Number(rewardRow.score) || 100,
+      claimStatus: rewardRow.claim_status || null,
+      latestClaim
+    };
+  } catch (_) {
+    return null;
+  }
+}
+
   if (pathname === "/api/auth/msg91" && method === "POST") {
     if (!isSameOriginRequest(req)) {
       return sendJson(res, 403, { success: false, message: "Request origin rejected." });
@@ -1499,7 +1545,8 @@ async function handleRequest(req, res) {
         );
         return { playerId };
       });
-      return sendJson(res, 200, { success: true, playerId: session.playerId, expiresAt: expiresAt.toISOString() }, {
+      const assignedReward = await getPlayerAssignedReward(session.playerId);
+      return sendJson(res, 200, { success: true, playerId: session.playerId, assignedReward, expiresAt: expiresAt.toISOString() }, {
         "Set-Cookie": playerSessionCookie(rawSessionToken, Math.floor(PLAYER_SESSION_TTL_MS / 1000)),
         "Cache-Control": "no-store"
       });
@@ -1528,12 +1575,14 @@ async function handleRequest(req, res) {
         ...(staleCookie ? { "Set-Cookie": playerSessionCookie("", 0) } : {})
       });
     }
+    const assignedReward = await getPlayerAssignedReward(session.player_id);
     return sendJson(res, 200, {
       success: true,
       authenticated: true,
       playerId: session.player_id,
       expiresAt: session.expires_at,
       demo: session.mobile_number === DEMO_SESSION_MARKER,
+      assignedReward,
       ...getPlayerEntryMode()
     }, { "Cache-Control": "no-store" });
   }
@@ -1804,7 +1853,7 @@ async function handleRequest(req, res) {
     // Stored, server-verified result for a session this player already consumed (null otherwise).
     const lookupStoredSubmission = async (sessionId) => {
       const row = await db.queryOne(`
-        SELECT l.score, l.submitted_at
+        SELECT l.score, l.assigned_offer_id, l.submitted_at
         FROM game_sessions gs
         JOIN leaderboard l ON l.game_session_id = gs.session_id AND l.player_id = gs.player_id
         WHERE gs.session_id = $1 AND gs.player_id = $2 AND gs.used_at IS NOT NULL
@@ -1816,13 +1865,22 @@ async function handleRequest(req, res) {
         "SELECT COUNT(*) + 1 AS rank FROM leaderboard WHERE score > $1 OR (score = $1 AND submitted_at < $2)",
         [storedScore, row.submitted_at]
       );
+      const storedOffer = row.assigned_offer_id ? getOfferById(row.assigned_offer_id) : null;
       return {
         success: true,
         alreadySubmitted: true,
         rank: rankRow ? parseInt(rankRow.rank, 10) : 1,
         personalBest: pbRow ? pbRow.highest_score : storedScore,
         verifiedScore: storedScore,
-        gameSessionId: sessionId
+        gameSessionId: sessionId,
+        assignedOffer: storedOffer ? {
+          id: storedOffer.id,
+          highlight: storedOffer.highlight,
+          subtitle: storedOffer.subtitle,
+          condition: storedOffer.condition || "",
+          discountPercent: storedOffer.discountPercent,
+          minOrderValue: storedOffer.minOrderValue
+        } : null
       };
     };
     let submittedSessionId = null;
@@ -1967,7 +2025,15 @@ async function handleRequest(req, res) {
           rank: rankRow ? parseInt(rankRow.rank, 10) : 1,
           personalBest: pbRow ? pbRow.highest_score : finalVerifiedScore,
           verifiedScore: finalVerifiedScore,
-          gameSessionId
+          gameSessionId,
+          assignedOffer: assignedOffer ? {
+            id: assignedOffer.id,
+            highlight: assignedOffer.highlight,
+            subtitle: assignedOffer.subtitle,
+            condition: assignedOffer.condition || "",
+            discountPercent: assignedOffer.discountPercent,
+            minOrderValue: assignedOffer.minOrderValue
+          } : null
         };
       });
 

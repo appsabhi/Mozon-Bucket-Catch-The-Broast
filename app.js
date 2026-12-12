@@ -304,6 +304,7 @@
           otpError.textContent = "";
           otpPreviewNote.hidden = true;
           updateDisplayNameUI(playerDisplayName);
+          updatePlayerRewardsUI(result.assignedReward || null);
           trackEvent("page_visit", { path: window.location.pathname });
           if (isNewSession) trackEvent("session_start");
           const restored = restoreSavedClaimIfActive() || restoreSavedGameOverIfActive() || restoreSavedPlayingGameIfActive();
@@ -401,6 +402,8 @@
   const playerLogoutBtn = document.getElementById("player-logout-btn");
   const playerNavName = document.getElementById("player-nav-name");
   const playerNavHome = document.getElementById("player-nav-home");
+  const playerRewardsChip = document.getElementById("player-rewards-chip");
+  const playerRewardsValue = document.getElementById("player-rewards-value");
   const introFallingFood = document.getElementById("intro-falling-food");
 
   // Home screen: one broast piece at a time drops into the bucket. The single falling element is
@@ -760,7 +763,10 @@
       if (!result.ok) {
         scoreVerification.status = "failed";
         showScoreVerificationState("failed", result.message);
-        persistGameOverState(true);
+        if (data.assignedOffer) {
+        updatePlayerRewardsUI(data.assignedOffer);
+      }
+      persistGameOverState(true);
         showScoreVerificationPopup(result.kind);
         return null;
       }
@@ -776,6 +782,9 @@
         try { localStorage.setItem("soofi_mandi_pb", String(playerPersonalBest)); } catch (_) {}
         const pbEl = document.getElementById("modal-pb-score");
         if (pbEl) pbEl.textContent = String(playerPersonalBest);
+      }
+      if (data.assignedOffer) {
+        updatePlayerRewardsUI(data.assignedOffer);
       }
       persistGameOverState(true);
       applyVerifiedResult(verifiedScore);
@@ -800,6 +809,122 @@
     } else {
       showErrorPopup("scoreVerify", { key: "score-verify", actions: retryActions });
     }
+  }
+
+  let currentPlayerReward = null;
+  let currentPlayerLatestClaim = null;
+
+  function formatAssignedRewardTag(reward) {
+    if (!reward || typeof reward !== "object") return "";
+    switch (reward.id) {
+      case "offer-5-off":
+        return "5% OFF";
+      case "offer-10-off":
+        return "10% OFF";
+      case "offer-saudi-champagne":
+        return "Free Saudi Champagne";
+      default:
+        return "";
+    }
+  }
+
+  function formatAssignedRewardText(reward) {
+    if (!reward || typeof reward !== "object") return "";
+    switch (reward.id) {
+      case "offer-5-off":
+        return "5% OFF";
+      case "offer-10-off":
+        return "10% OFF";
+      case "offer-saudi-champagne":
+        return "Free Saudi Champagne on orders of ₹2,000 or above.";
+      default:
+        return "";
+    }
+  }
+
+  function updatePlayerRewardsUI(reward, claimOverride) {
+    const text = formatAssignedRewardText(reward);
+    const hasReward = Boolean(text);
+    currentPlayerReward = hasReward ? reward : null;
+    if (claimOverride !== undefined) {
+      currentPlayerLatestClaim = claimOverride || null;
+    } else if (reward && reward.latestClaim) {
+      currentPlayerLatestClaim = reward.latestClaim;
+    } else if (!hasReward) {
+      currentPlayerLatestClaim = null;
+    }
+    if (playerRewardsChip) {
+      playerRewardsChip.hidden = !hasReward;
+      playerRewardsChip.classList.toggle("has-reward", hasReward);
+    }
+  }
+
+  async function openAssignedRewardOfferPage() {
+    if (!currentPlayerReward) return;
+    let claimToShow = currentPlayerLatestClaim || (currentClaim && currentClaim.offer && currentClaim.offer.id === currentPlayerReward.id ? currentClaim : null);
+    if (!claimToShow && currentPlayerReward.gameSessionId) {
+      try {
+        const res = await fetch(`/api/offers/claim?gameSessionId=${encodeURIComponent(currentPlayerReward.gameSessionId)}`, {
+          credentials: "same-origin",
+          cache: "no-store"
+        });
+        const data = res.ok ? await res.json() : null;
+        if (data && data.success && data.claim) {
+          claimToShow = data.claim;
+          currentPlayerLatestClaim = claimToShow;
+        }
+      } catch (_) {}
+    }
+    if (!claimToShow) {
+      claimToShow = {
+        claimId: "assigned",
+        gameSessionId: currentPlayerReward.gameSessionId || currentGameSessionId || "",
+        fullName: playerDisplayName,
+        verifiedScore: currentPlayerReward.verifiedScore || 100,
+        offer: {
+          id: currentPlayerReward.id,
+          title: currentPlayerReward.title || "CONGRATULATIONS!",
+          badge: currentPlayerReward.badge || "YOU WON",
+          highlight: currentPlayerReward.highlight || formatAssignedRewardText(currentPlayerReward),
+          subtitle: currentPlayerReward.subtitle || "",
+          message: currentPlayerReward.message || "",
+          description: currentPlayerReward.subtitle || "",
+          condition: currentPlayerReward.condition || "",
+          discountPercent: currentPlayerReward.discountPercent || 0,
+          minOrderValue: currentPlayerReward.minOrderValue || 0,
+          brand: "MOZON · GROUP OF RESTAURANTS",
+          instructions: "Show this screen to our staff to claim your reward."
+        }
+      };
+    }
+    currentClaim = claimToShow;
+    currentGameSessionId = claimToShow.gameSessionId || currentGameSessionId;
+    revealSpecialOffer(claimToShow);
+  }
+
+  if (playerRewardsChip) {
+    playerRewardsChip.addEventListener("click", () => {
+      if (!currentPlayerReward) return;
+      const rewardText = formatAssignedRewardText(currentPlayerReward);
+      if (!rewardText) return;
+      if (window.SoofiPopup) {
+        window.SoofiPopup.show({
+          type: "info",
+          icon: "success",
+          tone: "success",
+          key: `your-reward|${currentPlayerReward.id}`,
+          title: "YOUR REWARDS",
+          message: `You won: ${rewardText}`,
+          dismissible: true,
+          actions: [
+            { label: "Close", value: "close" },
+            { label: "View Offer", value: "view", primary: true, onClick: () => { openAssignedRewardOfferPage(); } }
+          ]
+        });
+      } else {
+        openAssignedRewardOfferPage();
+      }
+    });
   }
 
   function updateDisplayNameUI(name) {
@@ -3344,6 +3469,7 @@
       }
 
       closeClaimModal();
+      updatePlayerRewardsUI(claim.offer || null, claim);
       triggerFullScreenConfetti();
       revealSpecialOffer(claim);
     } catch (err) {
@@ -3772,6 +3898,7 @@
       if (result && result.success === true && result.authenticated === true && typeof result.playerId === "string" && result.playerId) {
         isAuthenticated = true;
         playerId = result.playerId;
+        updatePlayerRewardsUI(result.assignedReward || null);
         loginScreen.hidden = true;
         document.body.classList.add("is-authenticated");
         if (loginError) loginError.textContent = "";
@@ -3915,6 +4042,7 @@
         try { localStorage.setItem("soofi_mandi_display_name", playerDisplayName); } catch (_) {}
         clearSavedPlayerState();
         updateDisplayNameUI(playerDisplayName);
+        updatePlayerRewardsUI(null);
         loginScreen.hidden = true;
         document.body.classList.add("is-authenticated");
         trackEvent("page_visit", { path: window.location.pathname });

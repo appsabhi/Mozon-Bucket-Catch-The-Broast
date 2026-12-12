@@ -104,12 +104,10 @@
 
       <!-- Player Navigation (rendered only for signed-in players; .page-wrap is hidden until authenticated) -->
       <nav class="player-nav" id="player-nav" aria-label="Player navigation">
-        <span class="player-nav-identity" title="Signed-in player">
-          <span class="player-nav-avatar" id="player-nav-avatar" aria-hidden="true">M</span>
-          <svg class="player-nav-user-icon" viewBox="0 0 24 24" width="13" height="13" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true" focusable="false"><circle cx="12" cy="8" r="4"/><path d="M4 21c0-4.4 3.6-7 8-7s8 2.6 8 7"/></svg>
-          <span class="player-nav-label">Player:</span>
-          <span class="player-nav-name" id="player-nav-name">MozonGuest</span>
-        </span>
+        <button type="button" class="player-rewards-chip" id="player-rewards-chip" aria-live="polite" hidden>
+          <span class="player-rewards-icon" aria-hidden="true">🎁</span>
+          <span class="player-rewards-title">REWARDS</span>
+        </button>
         <img src="assets/images/branding/mozon_logo_wh.png" alt="MOZON" class="player-nav-brand-logo" width="160" height="61">
         <span class="player-nav-actions">
           <a href="/" class="player-nav-link" id="player-nav-home"><img src="assets/images/icons/home.png" class="player-nav-icon" width="14" height="14" alt="" aria-hidden="true"><span>Home</span></a>
