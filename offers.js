@@ -44,23 +44,37 @@ const OFFERS = [
   }
 ];
 
+const OFFER_WEIGHTS = {
+  "offer-5-off": 95,
+  "offer-10-off": 4,
+  "offer-saudi-champagne": 1
+};
+
 function getOfferById(offerId) {
   if (!offerId || typeof offerId !== "string") return null;
   return OFFERS.find((o) => o.id === offerId) || null;
 }
 
-function pickRandomOffer(randomIndexFn) {
-  let idx;
-  if (typeof randomIndexFn === "function") {
-    idx = randomIndexFn(OFFERS.length);
+function pickRandomOffer(randomRollFn) {
+  const totalWeight = OFFERS.reduce((sum, offer) => sum + (OFFER_WEIGHTS[offer.id] || 0), 0);
+  let roll;
+  if (typeof randomRollFn === "function") {
+    roll = randomRollFn(totalWeight);
   } else if (typeof require === "function") {
     const crypto = require("node:crypto");
-    idx = crypto.randomInt(0, OFFERS.length);
+    roll = crypto.randomInt(0, totalWeight);
   } else {
-    idx = Math.floor(Math.random() * OFFERS.length);
+    roll = Math.floor(Math.random() * totalWeight);
   }
-  const safeIdx = Math.max(0, Math.min(OFFERS.length - 1, Number(idx) || 0));
-  return { ...OFFERS[safeIdx] };
+  const safeRoll = Math.max(0, Math.min(totalWeight - 1, Number(roll) || 0));
+  let cumulative = 0;
+  for (const offer of OFFERS) {
+    cumulative += OFFER_WEIGHTS[offer.id] || 0;
+    if (safeRoll < cumulative) {
+      return { ...offer };
+    }
+  }
+  return { ...OFFERS[0] };
 }
 
 if (typeof window !== "undefined") {
@@ -72,6 +86,7 @@ if (typeof window !== "undefined") {
 if (typeof module !== "undefined" && module.exports) {
   module.exports = {
     OFFERS,
+    OFFER_WEIGHTS,
     SOOFI_MANDI_DEMO_OFFERS: OFFERS,
     DEFAULT_OFFER: OFFERS[0],
     getOfferById,

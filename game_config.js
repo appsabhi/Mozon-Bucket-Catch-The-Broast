@@ -74,15 +74,17 @@ const GAME_CONFIG = {
  * noticeably harder and trickier the moment 100 is reached, then keeps rising to 250.
  */
 const DIFFICULTY_CURVE = [
-  { score: 0,   speed: 1.22, spawnMin: 0.56, spawnMax: 0.76, maxPieces: 5, mobilePieces: 4, tricky: 0.45 },
-  { score: 25,  speed: 1.28, spawnMin: 0.54, spawnMax: 0.72, maxPieces: 6, mobilePieces: 5, tricky: 0.55 },
-  { score: 100, speed: 1.44, spawnMin: 0.51, spawnMax: 0.67, maxPieces: 7, mobilePieces: 6, tricky: 0.68 },
-  { score: 100, speed: 1.54, spawnMin: 0.50, spawnMax: 0.65, maxPieces: 8, mobilePieces: 6, tricky: 0.78 },
-  { score: 150, speed: 1.64, spawnMin: 0.49, spawnMax: 0.63, maxPieces: 8, mobilePieces: 7, tricky: 0.85 },
-  { score: 200, speed: 1.74, spawnMin: 0.48, spawnMax: 0.61, maxPieces: 9, mobilePieces: 7, tricky: 0.90 },
-  { score: 250, speed: 1.84, spawnMin: 0.47, spawnMax: 0.59, maxPieces: 9, mobilePieces: 7, tricky: 0.95 }
+  { score: 0,   speed: 1.22, spawnMin: 0.50,  spawnMax: 0.68, maxPieces: 7,  mobilePieces: 5, tricky: 0.45 },
+  { score: 15,  speed: 1.26, spawnMin: 0.48,  spawnMax: 0.64, maxPieces: 8,  mobilePieces: 6, tricky: 0.51 },
+  { score: 35,  speed: 1.31, spawnMin: 0.45,  spawnMax: 0.59, maxPieces: 9,  mobilePieces: 7, tricky: 0.58 },
+  { score: 50,  speed: 1.35, spawnMin: 0.435, spawnMax: 0.56, maxPieces: 10, mobilePieces: 8, tricky: 0.63 },
+  { score: 100, speed: 1.44, spawnMin: 0.425, spawnMax: 0.54, maxPieces: 11, mobilePieces: 8, tricky: 0.68 },
+  { score: 100, speed: 1.54, spawnMin: 0.42,  spawnMax: 0.52, maxPieces: 12, mobilePieces: 9, tricky: 0.78 },
+  { score: 150, speed: 1.64, spawnMin: 0.418, spawnMax: 0.51, maxPieces: 12, mobilePieces: 9, tricky: 0.85 },
+  { score: 200, speed: 1.74, spawnMin: 0.415, spawnMax: 0.50, maxPieces: 13, mobilePieces: 9, tricky: 0.90 },
+  { score: 250, speed: 1.84, spawnMin: 0.412, spawnMax: 0.49, maxPieces: 13, mobilePieces: 9, tricky: 0.95 }
 ];
-const DIFFICULTY_MOBILE_MAX_PIECES = 8; // hard cap on mobile, whatever the curve says
+const DIFFICULTY_MOBILE_MAX_PIECES = 9; // hard cap on mobile, whatever the curve says
 
 /**
  * Difficulty settings for a score: { speed, spawnMin, spawnMax, maxPieces, tricky }.
@@ -147,7 +149,7 @@ function evaluateBroastCatch(piece, zone, threshold = GAME_CONFIG.catchOverlapTh
  * @param {object} config - Game config values
  * @returns {object} - { awardedPoints, basePoints, comboMultiplier, isBomb }
  */
-function calculateCatchPoints(itemType, consecutiveCatches = 0, features = GAME_FEATURES, config = GAME_CONFIG) {
+function calculateCatchPoints(itemType, consecutiveCatches = 0, features = GAME_FEATURES, config = GAME_CONFIG, currentScore = 0) {
   // If all 4 features are disabled, use original fallback (1 point per food catch)
   const allDisabled = !features.goldenMandi && !features.comboCatch && !features.floatingScores && !features.bomb;
   if (allDisabled) {
@@ -170,6 +172,16 @@ function calculateCatchPoints(itemType, consecutiveCatches = 0, features = GAME_
       basePoints: penalty,
       comboMultiplier: 1,
       isBomb: true
+    };
+  }
+
+  // Once the player's score reaches 50 or higher, each broast catch awards 1 point.
+  if (Number(currentScore) >= 50) {
+    return {
+      awardedPoints: 1,
+      basePoints: 1,
+      comboMultiplier: 1,
+      isBomb: false
     };
   }
 
@@ -218,6 +230,17 @@ function getTimeSpeedMultiplier(elapsedSeconds, durationSeconds = SPEED_PROGRESS
   return 1.08 + ((p - 0.75) / 0.25) * 0.07;
 }
 
+function getSpawnBatchSize(score, isMobile = false, randomFn = Math.random) {
+  const s = Math.max(0, Number(score) || 0);
+  const r = Number(randomFn());
+  if (s < 20) return r < 0.35 ? 2 : 1;
+  if (s < 50) return r < 0.60 ? 2 : 1;
+  if (isMobile) return r < 0.70 ? 2 : 1;
+  if (r < 0.25) return 1;
+  if (r < 0.78) return 2;
+  return 3;
+}
+
 // Browser environment
 if (typeof window !== "undefined") {
   window.GAME_FEATURES = GAME_FEATURES;
@@ -227,6 +250,7 @@ if (typeof window !== "undefined") {
   window.evaluateBroastCatch = evaluateBroastCatch;
   window.getDifficulty = getDifficulty;
   window.getTimeSpeedMultiplier = getTimeSpeedMultiplier;
+  window.getSpawnBatchSize = getSpawnBatchSize;
 }
 
 // Node.js CommonJS environment
@@ -239,6 +263,7 @@ if (typeof module !== "undefined" && module.exports) {
     evaluateBroastCatch,
     DIFFICULTY_CURVE,
     getDifficulty,
+    getSpawnBatchSize,
     SPEED_PROGRESSION_DURATION_SECONDS,
     getTimeSpeedMultiplier
   };

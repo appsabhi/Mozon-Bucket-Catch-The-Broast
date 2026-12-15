@@ -1264,6 +1264,16 @@
       };
     };
 
+  const getSpawnBatchSize = (typeof window !== "undefined" && typeof window.getSpawnBatchSize === "function")
+    ? window.getSpawnBatchSize
+    : function (s, isMobile) {
+      const r = Math.random();
+      if (s < 20) return r < 0.35 ? 2 : 1;
+      if (s < 50) return r < 0.60 ? 2 : 1;
+      if (isMobile) return r < 0.70 ? 2 : 1;
+      return r < 0.25 ? 1 : (r < 0.78 ? 2 : 3);
+    };
+
   const getTimeSpeedMultiplier = (typeof window !== "undefined" && typeof window.getTimeSpeedMultiplier === "function")
     ? window.getTimeSpeedMultiplier
     : function (elapsedSeconds, durationSeconds = 90) {
@@ -1379,7 +1389,7 @@
   // Scoring calculation helper
   function getCatchScoring(itemType) {
     if (typeof window !== "undefined" && typeof window.calculateCatchPoints === "function") {
-      return window.calculateCatchPoints(itemType, consecutiveCatches, GAME_FEATURES, GAME_CONFIG);
+      return window.calculateCatchPoints(itemType, consecutiveCatches, GAME_FEATURES, GAME_CONFIG, score);
     }
     const allDisabled = !GAME_FEATURES.goldenMandi && !GAME_FEATURES.comboCatch && !GAME_FEATURES.floatingScores && !GAME_FEATURES.bomb;
     if (allDisabled) {
@@ -1391,6 +1401,9 @@
     if (itemType === "bomb") {
       const penalty = GAME_FEATURES.bomb ? (GAME_CONFIG.bombPoints || -10) : 0;
       return { awardedPoints: penalty, basePoints: penalty, comboMultiplier: 1, isBomb: true };
+    }
+    if (score >= 50) {
+      return { awardedPoints: 1, basePoints: 1, comboMultiplier: 1, isBomb: false };
     }
     let comboMultiplier = 1;
     if (GAME_FEATURES.comboCatch && consecutiveCatches >= (GAME_CONFIG.comboActivationCount || 5)) {
@@ -2219,11 +2232,17 @@
 
     stepBucket(dt, rect, metrics);
 
-    // Spawning cadence (retry quickly when no clear spawn position exists yet)
+    // Spawning cadence: allow multiple pieces in separate lanes, retrying shortly when no clear position exists
     spawnCooldown -= dt;
     if (spawnCooldown <= 0) {
-      const spawned = spawnFoodItem();
-      if (spawned === null) {
+      const batchSize = getSpawnBatchSize(score, metrics.isMobile);
+      let firstSpawn = null;
+      for (let b = 0; b < batchSize; b++) {
+        const spawned = spawnFoodItem();
+        if (b === 0) firstSpawn = spawned;
+        if (spawned === false || spawned === null) break;
+      }
+      if (firstSpawn === null) {
         spawnCooldown = 0.12; // no clear position yet: retry shortly
       } else {
         const d = getDifficulty(score, metrics.isMobile);

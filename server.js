@@ -94,7 +94,7 @@ function verifyGameSession(events, durationSeconds, features = GAME_FEATURES, co
       verifiedCaught++;
       consecutiveCatches++;
 
-      const scoring = calculateCatchPoints(ev.itemType, consecutiveCatches, features, config);
+      const scoring = calculateCatchPoints(ev.itemType, consecutiveCatches, features, config, verifiedScore);
       verifiedScore += scoring.awardedPoints;
       continue;
     }
@@ -577,34 +577,34 @@ function serveAdminDashboardHtml(res) {
   <link rel="icon" type="image/png" href="/assets/images/branding/mozon_fav.png">
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&display=swap" rel="stylesheet">
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&family=Work+Sans:wght@600;700;800&display=swap" rel="stylesheet">
   <style>
     :root {
-      --stage-center: #2F405C;
-      --stage-edge: #071429;
-      --stage-floor: #273958;
-      --gold-500: #F5B800;
-      --gold-300: #FFD24D;
-      --gold-600: #D99E00;
-      --cream-50: #FFF8E7;
-      --sand-200: #F0E3C4;
-      --brown-900: #2A1408;
-      --spice-600: #B5532F;
-      --text-muted: #9FB3C8;
-      --chip-bg: rgba(255, 248, 231, 0.08);
-      --chip-line: rgba(245, 184, 0, 0.28);
-      --border-gold: rgba(245, 184, 0, 0.35);
-      --surface-card: linear-gradient(180deg, #1A2639 0%, #0D1624 100%);
-      --surface-inner: rgba(7, 20, 41, 0.85);
-      --success: #7BD88F;
-      --danger: #FF6B4A;
+      --stage-center: #6d0306;
+      --stage-edge: #440103;
+      --mozon-red: #5c0204;
+      --gold-500: #F6ED08;
+      --gold-300: #FFF64D;
+      --gold-600: #D4A82A;
+      --cream-50: #FFFDF5;
+      --sand-200: #F3ECE2;
+      --brown-900: #5c0204;
+      --text-muted: rgba(255, 253, 245, 0.74);
+      --chip-bg: rgba(255, 253, 245, 0.08);
+      --chip-line: rgba(212, 168, 42, 0.34);
+      --border-gold: rgba(212, 168, 42, 0.48);
+      --surface-card: #470103;
+      --surface-inner: #380102;
+      --success: #5BD08F;
+      --danger: #FF8A80;
       --sans: "Inter", -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+      --font-display: "Work Sans", "Inter", -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
     }
     * { box-sizing: border-box; margin: 0; padding: 0; }
     body {
       font-family: var(--sans);
-      background-color: var(--stage-edge);
-      background-image: radial-gradient(circle at 50% 25%, var(--stage-center), var(--stage-edge) 80%);
+      background-color: var(--mozon-red);
+      background-image: radial-gradient(circle at 50% 0%, var(--stage-center), var(--mozon-red) 55%, var(--stage-edge) 100%);
       background-attachment: fixed;
       color: var(--cream-50);
       min-height: 100vh;
@@ -616,18 +616,27 @@ function serveAdminDashboardHtml(res) {
       display: flex;
       justify-content: space-between;
       align-items: center;
-      padding-bottom: 20px;
+      padding-bottom: 18px;
       border-bottom: 1px solid var(--chip-line);
       margin-bottom: 24px;
       flex-wrap: wrap;
-      gap: 16px;
+      gap: 14px;
     }
-    .header-left { display: flex; align-items: center; gap: 14px; }
-    .brand-logo { height: 48px; width: auto; object-fit: contain; }
-    .title-wrap h1 { font-size: 20px; font-weight: 800; color: var(--gold-500); letter-spacing: 0.02em; }
-    .title-wrap p { font-size: 12px; color: var(--text-muted); }
+    .header-left { display: flex; align-items: center; gap: 14px; min-width: 0; }
+    .brand-logo { height: 42px; width: auto; object-fit: contain; flex-shrink: 0; }
+    .title-wrap { min-width: 0; }
+    .title-wrap h1 {
+      font-family: var(--font-display);
+      font-size: clamp(18px, 2.4vw, 22px);
+      font-weight: 700;
+      color: var(--gold-500);
+      letter-spacing: 0.01em;
+      line-height: 1.2;
+    }
+    .title-wrap p { font-size: 12px; color: var(--text-muted); margin-top: 2px; }
     .header-actions { display: flex; align-items: center; gap: 10px; }
     .btn {
+      min-height: 36px;
       padding: 8px 18px;
       border-radius: 999px;
       font-family: var(--sans);
@@ -637,25 +646,29 @@ function serveAdminDashboardHtml(res) {
       text-decoration: none;
       display: inline-flex;
       align-items: center;
+      justify-content: center;
       gap: 6px;
-      transition: all 0.2s ease;
+      transition: transform 0.15s ease, border-color 0.2s ease, background-color 0.2s ease;
     }
     .btn-gold {
-      background: linear-gradient(135deg, var(--gold-300), var(--gold-500));
+      background: var(--gold-500);
       color: var(--brown-900);
-      border: none;
+      border: 1px solid rgba(212, 168, 42, 0.75);
     }
-    .btn-gold:hover { transform: translateY(-1px); box-shadow: 0 4px 14px rgba(245, 184, 0, 0.45); }
+    .btn-gold:hover { background: var(--gold-300); transform: translateY(-1px); }
     .btn-outline {
-      background: rgba(15, 25, 41, 0.65);
+      background: rgba(56, 1, 2, 0.72);
       border: 1px solid var(--border-gold);
       color: var(--cream-50);
     }
     .btn-outline:hover {
-      background: rgba(245, 184, 0, 0.15);
-      border-color: var(--gold-300);
-      color: var(--gold-300);
-      box-shadow: 0 0 10px rgba(245, 184, 0, 0.2);
+      background: rgba(246, 237, 8, 0.14);
+      border-color: var(--gold-500);
+      color: var(--gold-500);
+    }
+    .btn:focus-visible, .login-btn:focus-visible, .claim-btn:focus-visible {
+      outline: 2px solid var(--gold-500);
+      outline-offset: 2px;
     }
 
     /* Login Form Card */
@@ -663,30 +676,39 @@ function serveAdminDashboardHtml(res) {
       display: flex;
       justify-content: center;
       align-items: center;
-      min-height: 60vh;
+      min-height: 62vh;
+      padding: 12px 0;
     }
     .login-card {
       background: var(--surface-card);
       color: var(--cream-50);
-      padding: 34px 30px;
-      border-radius: 20px;
-      max-width: 400px;
+      padding: 32px clamp(20px, 5vw, 32px);
+      border-radius: 22px;
+      max-width: 410px;
       width: 100%;
       text-align: center;
-      box-shadow: 0 25px 60px rgba(0, 0, 0, 0.8), 0 0 30px rgba(245, 184, 0, 0.12);
+      box-shadow: 0 20px 50px rgba(0, 0, 0, 0.45);
       border: 1px solid var(--border-gold);
+      border-top: 5px solid var(--gold-600);
     }
-    .login-card h2 { font-size: 20px; font-weight: 800; margin-bottom: 8px; color: var(--gold-500); }
-    .login-card p { font-size: 13px; color: var(--text-muted); margin-bottom: 22px; line-height: 1.45; }
+    .login-card h2 {
+      font-family: var(--font-display);
+      font-size: 22px;
+      font-weight: 700;
+      margin-bottom: 8px;
+      color: var(--gold-500);
+    }
+    .login-card p { font-size: 13.5px; color: var(--text-muted); margin-bottom: 22px; line-height: 1.5; }
     .input-field {
       width: 100%;
+      min-height: 48px;
       padding: 12px 16px;
       border-radius: 12px;
       background: var(--surface-inner);
-      border: 1.5px solid var(--border-gold);
+      border: 1px solid var(--border-gold);
       font-family: var(--sans);
       font-size: 14px;
-      color: var(--gold-300);
+      color: var(--cream-50);
       outline: none;
       margin-bottom: 16px;
       box-sizing: border-box;
@@ -694,144 +716,162 @@ function serveAdminDashboardHtml(res) {
     }
     .input-field:focus {
       border-color: var(--gold-500);
-      box-shadow: 0 0 12px rgba(245, 184, 0, 0.35);
+      box-shadow: 0 0 0 3px rgba(246, 237, 8, 0.2);
     }
-    .input-field::placeholder { color: rgba(159, 179, 200, 0.55); }
+    .input-field::placeholder { color: rgba(255, 253, 245, 0.48); }
     .login-btn {
       width: 100%;
+      min-height: 48px;
       padding: 12px;
-      background: linear-gradient(135deg, var(--gold-300), var(--gold-500));
+      background: var(--gold-500);
       color: var(--brown-900);
-      border: none;
-      border-radius: 12px;
-      font-family: var(--sans);
-      font-weight: 800;
+      border: 1px solid rgba(212, 168, 42, 0.75);
+      border-radius: 999px;
+      font-family: var(--font-display);
+      font-weight: 700;
       font-size: 14px;
       cursor: pointer;
-      letter-spacing: 0.05em;
-      transition: all 0.2s ease;
+      letter-spacing: 0.08em;
+      transition: background-color 0.18s ease, transform 0.15s ease;
     }
-    .login-btn:hover { box-shadow: 0 4px 16px rgba(245, 184, 0, 0.45); transform: translateY(-1px); }
+    .login-btn:hover { background: var(--gold-300); transform: translateY(-1px); }
 
     /* Dashboard Main View */
     .dashboard-view { display: none; }
     .metrics-grid {
       display: grid;
-      grid-template-columns: repeat(auto-fit, minmax(200px, 1fr));
-      gap: 16px;
-      margin-bottom: 28px;
+      grid-template-columns: repeat(4, minmax(0, 1fr));
+      gap: 14px;
+      margin-bottom: 24px;
     }
     .metric-card {
-      background: linear-gradient(180deg, rgba(26, 38, 57, 0.8) 0%, rgba(13, 22, 36, 0.9) 100%);
+      background: var(--surface-card);
       border: 1px solid var(--chip-line);
       border-radius: 16px;
       padding: 18px 16px;
-      backdrop-filter: blur(8px);
-      transition: transform 0.2s ease, border-color 0.2s ease, box-shadow 0.2s ease;
+      box-shadow: 0 8px 20px rgba(0, 0, 0, 0.22);
+      transition: transform 0.18s ease, border-color 0.18s ease;
     }
     .metric-card:hover {
       transform: translateY(-2px);
       border-color: var(--gold-500);
-      box-shadow: 0 8px 24px rgba(0, 0, 0, 0.5), 0 0 16px rgba(245, 184, 0, 0.15);
     }
-    .metric-label { font-size: 11px; font-weight: 700; text-transform: uppercase; letter-spacing: 0.1em; color: var(--gold-300); margin-bottom: 6px; }
-    .metric-val { font-size: 28px; font-weight: 800; color: var(--cream-50); line-height: 1.1; margin-bottom: 4px; }
-    .metric-sub { font-size: 11px; color: var(--text-muted); }
+    .metric-label { font-size: 11px; font-weight: 700; text-transform: uppercase; letter-spacing: 0.09em; color: var(--gold-600); margin-bottom: 6px; }
+    .metric-val { font-family: var(--font-display); font-size: 28px; font-weight: 700; font-variant-numeric: tabular-nums; color: var(--cream-50); line-height: 1.1; margin-bottom: 4px; }
+    .metric-sub { font-size: 11.5px; color: var(--text-muted); }
 
     /* Panels & Tables */
     .panel {
-      background: linear-gradient(180deg, rgba(26, 38, 57, 0.8) 0%, rgba(13, 22, 36, 0.9) 100%);
+      background: var(--surface-card);
       border: 1px solid var(--chip-line);
       border-radius: 18px;
       padding: 22px 20px;
-      margin-bottom: 28px;
-      backdrop-filter: blur(10px);
-      box-shadow: 0 15px 35px rgba(0, 0, 0, 0.4);
+      margin-bottom: 24px;
+      box-shadow: 0 12px 28px rgba(0, 0, 0, 0.28);
     }
     .panel-header {
       display: flex;
       justify-content: space-between;
       align-items: center;
-      margin-bottom: 16px;
+      margin-bottom: 14px;
       flex-wrap: wrap;
       gap: 12px;
     }
-    .panel-title { font-size: 16px; font-weight: 700; color: var(--gold-500); display: flex; align-items: center; gap: 8px; }
+    .panel-title {
+      font-family: var(--font-display);
+      font-size: 17px;
+      font-weight: 700;
+      color: var(--gold-500);
+      display: flex;
+      align-items: center;
+      gap: 8px;
+    }
+    .panel-meta { font-size: 12px; color: var(--text-muted); }
     .filter-bar { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; }
     .filter-select, .filter-input {
-      padding: 8px 12px;
-      border-radius: 8px;
+      min-height: 40px;
+      padding: 8px 14px;
+      border-radius: 10px;
       background: var(--surface-inner);
       border: 1px solid var(--border-gold);
       color: var(--cream-50);
       font-family: var(--sans);
-      font-size: 12px;
+      font-size: 13px;
       outline: none;
       transition: border-color 0.2s ease, box-shadow 0.2s ease;
     }
     .filter-select:focus, .filter-input:focus {
       border-color: var(--gold-500);
-      box-shadow: 0 0 8px rgba(245, 184, 0, 0.35);
+      box-shadow: 0 0 0 3px rgba(246, 237, 8, 0.18);
     }
-    .filter-select option { background: #0D1624; color: var(--cream-50); }
-    .filter-input::placeholder { color: rgba(159, 179, 200, 0.55); }
+    .filter-select option { background: var(--surface-inner); color: var(--cream-50); }
+    .filter-input::placeholder { color: rgba(255, 253, 245, 0.48); }
     .table-responsive {
       width: 100%;
       overflow-x: auto;
       -webkit-overflow-scrolling: touch;
-      border-radius: 10px;
+      border: 1px solid var(--chip-line);
+      border-radius: 12px;
+      background: rgba(56, 1, 2, 0.45);
     }
-    table { width: 100%; border-collapse: collapse; font-size: 12.5px; text-align: left; }
+    table { width: 100%; border-collapse: collapse; font-size: 13px; text-align: left; }
     th {
-      padding: 11px 14px;
-      background: rgba(7, 20, 41, 0.95);
-      color: var(--gold-300);
+      padding: 12px 14px;
+      background: var(--surface-inner);
+      color: var(--gold-500);
       font-weight: 700;
-      letter-spacing: 0.05em;
+      font-size: 11.5px;
+      text-transform: uppercase;
+      letter-spacing: 0.06em;
       border-bottom: 1px solid var(--border-gold);
       white-space: nowrap;
     }
     td {
-      padding: 11px 14px;
-      border-bottom: 1px solid rgba(245, 184, 0, 0.12);
+      padding: 12px 14px;
+      border-bottom: 1px solid rgba(212, 168, 42, 0.14);
       color: var(--cream-50);
+      vertical-align: middle;
     }
-    tr:hover td { background: rgba(245, 184, 0, 0.05); }
+    tbody tr:last-child td { border-bottom: none; }
+    tr:hover td { background: rgba(246, 237, 8, 0.05); }
     .badge-rank {
-      display: inline-block;
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
       width: 26px;
       height: 26px;
-      line-height: 26px;
-      text-align: center;
       border-radius: 50%;
+      background: rgba(255, 253, 245, 0.1);
+      color: var(--cream-50);
       font-weight: 800;
       font-size: 11px;
     }
     .badge-rank-1 { background: var(--gold-500); color: var(--brown-900); }
-    .badge-rank-2 { background: #B0BEC5; color: #0F1929; }
-    .badge-rank-3 { background: #D97706; color: #FFFFFF; }
+    .badge-rank-2 { background: #E5E7EB; color: #2B1717; }
+    .badge-rank-3 { background: #D4A82A; color: #2B1717; }
     .badge-event {
       display: inline-block;
-      padding: 3px 9px;
+      padding: 4px 10px;
       border-radius: 999px;
       font-size: 10.5px;
       font-weight: 700;
       text-transform: uppercase;
       letter-spacing: 0.05em;
     }
-    .offer-summary { font-size: 12px; color: var(--text-muted); margin: -6px 0 14px; }
-    .offer-summary strong { color: var(--gold-300); }
-    .offer-title-cell { font-weight: 700; }
-    .offer-sub { display: block; font-size: 11px; font-weight: 500; color: var(--text-muted); margin-top: 3px; }
+    .offer-summary { font-size: 12.5px; color: var(--text-muted); margin: -4px 0 14px; }
+    .offer-summary strong { color: var(--gold-500); }
+    .offer-title-cell { font-weight: 700; color: var(--cream-50); }
+    .offer-sub { display: block; font-size: 11.5px; font-weight: 500; color: var(--text-muted); margin-top: 3px; }
     .muted-value { color: var(--text-muted); font-style: italic; }
-    .status-claimed { background: rgba(123, 216, 143, 0.2); color: var(--success); border: 1px solid rgba(123, 216, 143, 0.4); }
-    .status-unclaimed { background: rgba(245, 184, 0, 0.2); color: var(--gold-300); border: 1px solid rgba(245, 184, 0, 0.4); }
+    .status-claimed { background: rgba(91, 208, 143, 0.16); color: var(--success); border: 1px solid rgba(91, 208, 143, 0.42); }
+    .status-unclaimed { background: rgba(246, 237, 8, 0.14); color: var(--gold-500); border: 1px solid rgba(246, 237, 8, 0.42); }
     .claim-actions { display: flex; align-items: center; gap: 8px; margin-top: 8px; flex-wrap: wrap; }
     .claim-btn {
+      min-height: 34px;
       padding: 6px 16px;
-      background: linear-gradient(135deg, var(--gold-300), var(--gold-500));
+      background: var(--gold-500);
       color: var(--brown-900);
-      border: none;
+      border: 1px solid rgba(212, 168, 42, 0.75);
       border-radius: 999px;
       font-family: var(--sans);
       font-weight: 800;
@@ -839,74 +879,59 @@ function serveAdminDashboardHtml(res) {
       letter-spacing: 0.04em;
       cursor: pointer;
       white-space: nowrap;
-      transition: all 0.2s ease;
+      transition: background-color 0.18s ease, transform 0.15s ease;
     }
-    .claim-btn:hover:not(:disabled) { box-shadow: 0 4px 16px rgba(245, 184, 0, 0.45); transform: translateY(-1px); }
+    .claim-btn:hover:not(:disabled) { background: var(--gold-300); transform: translateY(-1px); }
     .claim-btn:disabled { opacity: 0.6; cursor: wait; }
-    .offer-search { min-width: 240px; }
-    .offer-notice { font-size: 12px; color: var(--success); margin: -6px 0 12px; min-height: 0; }
+    .offer-search { min-width: 250px; }
+    .offer-notice { font-size: 12.5px; color: var(--success); margin: -4px 0 12px; min-height: 0; }
     .offer-notice:empty { display: none; }
 
     .privacy-notice {
       padding: 14px 18px;
-      background: rgba(15, 25, 41, 0.7);
+      background: var(--surface-inner);
       border: 1px solid var(--chip-line);
       border-left: 4px solid var(--gold-500);
-      border-radius: 8px;
-      font-size: 11.5px;
+      border-radius: 10px;
+      font-size: 12px;
       color: var(--text-muted);
-      line-height: 1.5;
+      line-height: 1.55;
     }
 
     .admin-footer {
       text-align: center;
       font-size: 11px;
       letter-spacing: 0.14em;
-      color: var(--gold-500);
-      opacity: 0.75;
-      padding-top: 28px;
-      padding-bottom: 16px;
+      color: var(--gold-600);
+      opacity: 0.85;
+      padding-top: 26px;
+      padding-bottom: 14px;
       font-weight: 600;
     }
 
+    @media (max-width: 1024px) {
+      .metrics-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+    }
+
     @media (max-width: 768px) {
-      body { padding: 16px 14px; }
-      /* Mobile header: logo, title and Log Out on one centred row; the title never wraps. */
-      .header { flex-direction: row; flex-wrap: nowrap; align-items: center; justify-content: space-between; gap: clamp(8px, 3vw, 14px); padding-bottom: 14px; margin-bottom: 18px; }
-      .header-left { flex: 1 1 auto; min-width: 0; gap: clamp(8px, 2.5vw, 12px); }
-      .brand-logo { height: clamp(34px, 10vw, 44px); flex-shrink: 0; }
+      body { padding: 14px 12px; }
+      .header { flex-direction: row; flex-wrap: nowrap; align-items: center; justify-content: space-between; gap: 10px; padding-bottom: 14px; margin-bottom: 18px; }
+      .header-left { flex: 1 1 auto; min-width: 0; gap: 10px; }
+      .brand-logo { height: clamp(30px, 8.5vw, 38px); flex-shrink: 0; }
       .title-wrap { min-width: 0; }
-      .title-wrap h1 { font-size: clamp(15px, 4.6vw, 20px); line-height: 1.2; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-      .header-actions { flex: 0 0 auto; width: auto; justify-content: flex-end; }
-      .header-actions .btn { padding: 7px clamp(12px, 3.5vw, 16px); white-space: nowrap; }
-      /* Mobile: one swipeable row of full-size cards instead of squeezing them into the screen. */
-      .metrics-grid {
-        display: flex;
-        gap: 10px;
-        overflow-x: auto;
-        overflow-y: hidden;
-        scroll-snap-type: x mandatory;
-        scroll-padding-inline: 14px;
-        -webkit-overflow-scrolling: touch;
-        overscroll-behavior-x: contain;
-        scrollbar-width: thin;
-        scrollbar-color: var(--chip-line) transparent;
-        /* Bleed to the screen edges so cards scroll under the page gutter. */
-        margin-left: -14px;
-        margin-right: -14px;
-        padding: 4px 14px 10px;
-      }
-      .metrics-grid::-webkit-scrollbar { height: 4px; }
-      .metrics-grid::-webkit-scrollbar-thumb { background: var(--chip-line); border-radius: 4px; }
-      .metric-card {
-        flex: 0 0 clamp(160px, 44vw, 220px);
-        scroll-snap-align: start;
-        padding: 14px 12px;
-      }
+      .title-wrap h1 { font-size: clamp(15px, 4.4vw, 19px); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+      .title-wrap p { display: none; }
+      .header-actions { flex: 0 0 auto; }
+      .header-actions .btn { padding: 7px 14px; white-space: nowrap; }
+      .metrics-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 10px; margin-bottom: 18px; }
+      .metric-card { padding: 14px 12px; border-radius: 14px; }
+      .metric-label { font-size: 10px; }
       .metric-val { font-size: 22px; }
-      .panel { padding: 16px 14px; }
+      .panel { padding: 16px 14px; border-radius: 16px; margin-bottom: 18px; }
+      .panel-title { font-size: 15.5px; }
       .filter-bar { width: 100%; }
-      .filter-select, .filter-input { width: 100%; }
+      .filter-select, .filter-input, .offer-search { width: 100%; min-width: 0; }
+      th, td { padding: 10px 11px; font-size: 12px; }
     }
   </style>
 </head>
@@ -915,9 +940,10 @@ function serveAdminDashboardHtml(res) {
     <!-- Navigation Header -->
     <header class="header">
       <div class="header-left">
-        <img src="/assets/images/branding/logo.png" alt="MOZON Logo" class="brand-logo">
+        <img src="/assets/images/branding/mozon_logo_wh.png" alt="MOZON Logo" class="brand-logo">
         <div class="title-wrap">
-          <h1>Game Dashboard</h1>
+          <h1>MOZON Admin Dashboard</h1>
+          <p>Bucket Catch The Broast · Analytics &amp; Offer Fulfillment</p>
         </div>
       </div>
       <div class="header-actions">
@@ -928,8 +954,8 @@ function serveAdminDashboardHtml(res) {
     <!-- Login Form Card -->
     <div id="login-section" class="login-overlay" style="display: none;">
       <div class="login-card">
-        <h2>Owner Authentication</h2>
-        <p>Enter administrative secret to inspect game usage analytics.</p>
+        <h2>Admin Sign In</h2>
+        <p>Enter your MOZON admin password to view game analytics and customer offer redemptions.</p>
         <input type="password" id="admin-pass-input" class="input-field" placeholder="Enter admin password..." autocomplete="current-password">
         <button id="admin-login-btn" class="login-btn">ACCESS DASHBOARD</button>
         <p id="login-error" style="color: var(--danger); font-size: 12px; margin-top: 10px; display: none;"></p>
@@ -941,7 +967,7 @@ function serveAdminDashboardHtml(res) {
       <!-- 1. Overview Metrics Cards -->
       <div class="metrics-grid" id="metrics-cards">
         <div class="metric-card"><div class="metric-label">Offers Claimed</div><div class="metric-val" id="metric-claims" style="color: var(--gold-500);">-</div><div class="metric-sub">Score 100+ verified</div></div>
-        <div class="metric-card"><div class="metric-label">Unique Players</div><div class="metric-val" id="metric-players">-</div><div class="metric-sub">Anonymous visitors</div></div>
+        <div class="metric-card"><div class="metric-label">Unique Players</div><div class="metric-val" id="metric-players">-</div><div class="metric-sub">Verified &amp; active players</div></div>
         <div class="metric-card"><div class="metric-label">Page Visits</div><div class="metric-val" id="metric-visits">-</div><div class="metric-sub">Total impressions</div></div>
         <div class="metric-card"><div class="metric-label">Games Started</div><div class="metric-val" id="metric-starts">-</div><div class="metric-sub">Rounds initiated</div></div>
         <div class="metric-card"><div class="metric-label">Games Completed</div><div class="metric-val" id="metric-completes">-</div><div class="metric-sub">Completed rounds</div></div>
@@ -982,7 +1008,7 @@ function serveAdminDashboardHtml(res) {
       <div class="panel">
         <div class="panel-header">
           <h2 class="panel-title"><span>🏆</span> Global Top 10 Leaderboard</h2>
-          <span style="font-size: 12px; color: var(--text-muted);">Tie-breaking: Score DESC, Submission Time ASC</span>
+          <span class="panel-meta">Tie-breaking: Score DESC, Submission Time ASC</span>
         </div>
         <div class="table-responsive">
           <table>
@@ -991,7 +1017,7 @@ function serveAdminDashboardHtml(res) {
                 <th style="width: 60px;">Rank</th>
                 <th>Player Display Name</th>
                 <th>Highest Score</th>
-                <th>Food Caught</th>
+                <th>Broast Caught</th>
                 <th>Submitted Date</th>
               </tr>
             </thead>
@@ -1004,7 +1030,7 @@ function serveAdminDashboardHtml(res) {
 
       <!-- Privacy & Retention Notice -->
       <div class="privacy-notice">
-        <strong>Privacy & Security Notice:</strong> All metrics and events recorded use pseudonymous, first-party browser identifiers. Customer offer claim information is stored in verified database storage solely for offer fulfillment.
+        <strong>Privacy &amp; Security Notice:</strong> All metrics and events recorded use pseudonymous, first-party browser identifiers. Customer offer claim information is stored in verified database storage solely for MOZON offer fulfillment.
       </div>
     </div>
 
@@ -1204,7 +1230,9 @@ function serveAdminDashboardHtml(res) {
         const others = c.otherNames && c.otherNames.length ? \`<span class="offer-sub">Also played as \${escapeHtml(c.otherNames.join(", "))}</span>\` : "";
         const name = (c.name ? \`<strong>\${escapeHtml(c.name)}</strong>\` : '<span class="muted-value">Name not provided</span>') + others;
         const games = c.qualifyingGames > 1 ? \`<span class="offer-sub">\${c.qualifyingGames} games scored 100+</span>\` : "";
-        const offer = \`<span class="offer-title-cell">\${escapeHtml(c.offer.title || "-")}</span><span class="offer-sub">\${escapeHtml(c.offer.badge || "")}</span>\`;
+        const offerTitle = c.offer.highlight || c.offer.title || "-";
+        const offerSub = c.offer.subtitle || c.offer.condition || c.offer.badge || "";
+        const offer = \`<span class="offer-title-cell">\${escapeHtml(offerTitle)}</span><span class="offer-sub">\${escapeHtml(offerSub)}</span>\`;
         let statusCell;
         if (c.claimed) {
           const when = c.claimedAt ? new Date(c.claimedAt).toLocaleString() : "";
@@ -2500,24 +2528,32 @@ async function getPlayerAssignedReward(playerId) {
       const rows = await db.query(`
         ${VERIFIED_CUSTOMERS_SQL}
         SELECT cu.mobile, cu.best_score, cu.qualifying_games, cu.last_at, cu.names, cu.profile_names,
-               COALESCE(lc.offer_id, $2) AS offer_id,
+               COALESCE(lc.offer_id, la.assigned_offer_id, $2) AS offer_id,
                COALESCE(lc.offer_title, $3) AS offer_title,
                COALESCE(lc.offer_badge, $4) AS offer_badge,
+               lc.offer_message, lc.offer_condition,
                lc.created_at AS unlocked_at, lc.full_name AS claim_name,
                r.claim_id AS redeemed_claim_id, COALESCE(r.redeemed_at, r.created_at) AS claimed_at
         FROM customers cu
         LEFT JOIN LATERAL (
-          SELECT c.offer_id, c.offer_title, c.offer_badge, c.created_at, c.full_name
+          SELECT c.offer_id, c.offer_title, c.offer_badge, c.offer_message, c.offer_condition, c.created_at, c.full_name
           FROM offer_claims c
           WHERE c.player_id = ANY(cu.player_ids) OR regexp_replace(c.mobile_number, '[^0-9]', '', 'g') = cu.mobile
           ORDER BY c.created_at DESC
           LIMIT 1
         ) lc ON TRUE
         LEFT JOIN LATERAL (
+          SELECT l.assigned_offer_id
+          FROM leaderboard l
+          WHERE l.player_id = ANY(cu.player_ids) AND l.assigned_offer_id IS NOT NULL
+          ORDER BY l.submitted_at DESC, l.id DESC
+          LIMIT 1
+        ) la ON TRUE
+        LEFT JOIN LATERAL (
           SELECT c.claim_id, c.redeemed_at, c.created_at
           FROM offer_claims c
           WHERE c.claim_status = 'claimed'
-            AND c.offer_id = COALESCE(lc.offer_id, $2)
+            AND c.offer_id = COALESCE(lc.offer_id, la.assigned_offer_id, $2)
             AND (c.player_id = ANY(cu.player_ids) OR regexp_replace(c.mobile_number, '[^0-9]', '', 'g') = cu.mobile)
           ORDER BY c.redeemed_at DESC NULLS LAST, c.created_at DESC
           LIMIT 1
@@ -2529,6 +2565,7 @@ async function getPlayerAssignedReward(playerId) {
       const all = (rows || []).map((row) => {
         const claimed = Boolean(row.redeemed_claim_id);
         const names = describeCustomerNames(row.profile_names, row.names, row.claim_name);
+        const offerMeta = getOfferById(row.offer_id) || DEFAULT_OFFER;
         return {
           customerId: row.mobile,
           mobileNumber: formatIndianMobileDisplay(row.mobile),
@@ -2536,7 +2573,15 @@ async function getPlayerAssignedReward(playerId) {
           otherNames: names.otherNames,
           score: Number(row.best_score),
           qualifyingGames: Number(row.qualifying_games),
-          offer: { id: row.offer_id, title: row.offer_title, badge: row.offer_badge },
+          offer: {
+            id: row.offer_id,
+            title: row.offer_title,
+            badge: row.offer_badge,
+            highlight: offerMeta.highlight,
+            subtitle: offerMeta.subtitle,
+            message: row.offer_message || offerMeta.message,
+            condition: row.offer_condition || offerMeta.condition || ""
+          },
           claimed,
           claimStatus: claimed ? "claimed" : "unclaimed",
           claimedAt: claimed ? row.claimed_at : null,
