@@ -59,7 +59,7 @@
 .sm-popup.is-danger .sm-popup-icon{color:#E4141B;background:rgba(228,20,27,.08)}
 .sm-popup.is-success .sm-popup-icon{color:#1F7A4D;background:rgba(31,122,77,.08)}
 .sm-popup-title{margin:0 0 8px;font-family:"Work Sans","Mosafin","Montserrat","Manrope",sans-serif;font-size:clamp(17px,4.6vw,19px);font-weight:800;letter-spacing:-.01em;line-height:1.3;color:#2B1717}
-.sm-popup-message{margin:0 auto;max-width:330px;font-size:clamp(13.5px,3.7vw,14.5px);line-height:1.55;font-weight:500;color:rgba(43,23,23,.72)}
+.sm-popup-message{margin:0 auto;max-width:330px;font-size:clamp(13.5px,3.7vw,14.5px);line-height:1.55;font-weight:500;color:rgba(43,23,23,.72);white-space:pre-line}
 .sm-popup-actions{display:flex;gap:10px;justify-content:center;flex-wrap:wrap;margin-top:22px}
 .sm-popup-btn{flex:1 1 130px;max-width:180px;min-height:44px;padding:10px 18px;border-radius:999px;cursor:pointer;
   font-family:"Inter","Montserrat","Manrope",sans-serif;font-size:13px;font-weight:800;line-height:1.2;letter-spacing:.06em;text-transform:uppercase;

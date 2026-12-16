@@ -14,3 +14,5 @@ data/
 *.dump
 *.sql.gz
 .env.*
+.vercel
+.env*

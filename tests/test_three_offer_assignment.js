@@ -43,13 +43,12 @@ test("probabilities total 100% and all three offers can be assigned at exact bou
   const total = OFFERS.reduce((sum, o) => sum + (OFFER_WEIGHTS[o.id] || 0), 0);
   assert.equal(total, 100);
   assert.equal(pickRandomOffer(() => 0).id, "offer-5-off");
-  assert.equal(pickRandomOffer(() => 94).id, "offer-5-off");
-  assert.equal(pickRandomOffer(() => 95).id, "offer-10-off");
+  assert.equal(pickRandomOffer(() => 97).id, "offer-5-off");
   assert.equal(pickRandomOffer(() => 98).id, "offer-10-off");
   assert.equal(pickRandomOffer(() => 99).id, "offer-saudi-champagne");
 });
 
-test("random assignment follows 95% / 4% / 1% weighted probability across all three offers", () => {
+test("random assignment follows 98% / 1% / 1% weighted probability across all three offers", () => {
   const counts = { "offer-5-off": 0, "offer-10-off": 0, "offer-saudi-champagne": 0 };
   const N = 10000;
   for (let i = 0; i < N; i++) {
@@ -60,8 +59,8 @@ test("random assignment follows 95% / 4% / 1% weighted probability across all th
   const s5 = counts["offer-5-off"] / N;
   const s10 = counts["offer-10-off"] / N;
   const sChamp = counts["offer-saudi-champagne"] / N;
-  assert.ok(s5 > 0.93 && s5 < 0.97, `Expected ~95% for offer-5-off, got ${(s5 * 100).toFixed(1)}%`);
-  assert.ok(s10 > 0.025 && s10 < 0.055, `Expected ~4% for offer-10-off, got ${(s10 * 100).toFixed(1)}%`);
+  assert.ok(s5 > 0.965 && s5 < 0.995, `Expected ~98% for offer-5-off, got ${(s5 * 100).toFixed(1)}%`);
+  assert.ok(s10 > 0.004 && s10 < 0.020, `Expected ~1% for offer-10-off, got ${(s10 * 100).toFixed(2)}%`);
   assert.ok(sChamp > 0.004 && sChamp < 0.020, `Expected ~1% for offer-saudi-champagne, got ${(sChamp * 100).toFixed(2)}%`);
 });
 

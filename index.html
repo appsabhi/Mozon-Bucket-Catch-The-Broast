@@ -469,8 +469,26 @@
                   <span class="claim-badge-code" id="offer-claim-code">CLAIM-XXXXXX</span>
                 </div>
 
+                <!-- Redemption QR Code Section (rendered only after server-confirmed claim) -->
+                <div class="offer-qr-section" id="offer-qr-section" hidden>
+                  <p class="offer-qr-heading">YOUR REDEMPTION QR CODE</p>
+                  <div class="offer-qr-frame" id="offer-qr-frame"></div>
+                  <p class="offer-qr-unavailable" id="offer-qr-unavailable" hidden>Redemption QR is temporarily unavailable. Please show this screen to our staff.</p>
+                  <p class="offer-qr-instruction">Show this QR code to our staff to redeem your offer.</p>
+                </div>
+
+                <!-- Confirmed Redemption Success Banner (shown only after server confirms claim_status === "claimed") -->
+                <div class="offer-redeemed-success" id="offer-redeemed-success" role="status" aria-live="polite" hidden>
+                  <div class="offer-redeemed-icon" aria-hidden="true">
+                    <svg viewBox="0 0 24 24" width="28" height="28" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><polyline points="20 6 9 17 4 12"/></svg>
+                  </div>
+                  <h4 class="offer-redeemed-title">SUCCESSFULLY SCANNED!</h4>
+                  <p class="offer-redeemed-desc">You have successfully claimed your offer.</p>
+                  <span class="offer-redeemed-badge">OFFER CLAIMED</span>
+                </div>
+
                 <!-- Redemption Instructions Section -->
-                <div class="offer-redeem-section" role="note" aria-label="How to redeem your reward">
+                <div class="offer-redeem-section" id="offer-redeem-section" role="note" aria-label="How to redeem your reward">
                   <span class="offer-redeem-rule" aria-hidden="true"></span>
                   <h4 class="offer-redeem-heading">DON'T MISS YOUR REWARD!</h4>
                   <p class="offer-instructions-text" id="offer-instructions-text">Take a screenshot of this offer and show it to our staff to redeem your reward.</p>
@@ -631,6 +649,7 @@
     <script src="offers.js"></script>
     <!-- The MSG91 OTP widget is loaded by app.js only in OTP sign-in mode, with settings from the server -->
     <script src="popup.js"></script>
+    <script src="qr_code.js"></script>
     <script src="app.js"></script>
   </body>
 </html>

@@ -322,7 +322,7 @@ const strip = (row) => { const { claim_status, redeemed_at, ...rest } = row; ret
       assert.ok(section.includes('placeholder="Search by mobile number..."'));
       assert.ok(!section.includes("<select"), "no status dropdown");
       assert.ok(!html.includes("claim-mobile"), "no mobile input beside Claim");
-      assert.ok(html.includes("data-claim-customer") && html.includes("/api/admin/offers/claim"));
+      assert.ok(!html.includes("data-claim-customer") && html.includes("data-scan-customer") && html.includes("/api/admin/offers/claim"));
       [...html.matchAll(/<script>([\s\S]*?)<\/script>/g)].forEach((m) => new Function(m[1]));
     });
   } finally {

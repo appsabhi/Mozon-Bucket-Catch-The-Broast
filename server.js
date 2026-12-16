@@ -17,6 +17,23 @@ const path = require("node:path");
 const crypto = require("node:crypto");
 const db = require("./db");
 const { DEFAULT_OFFER, getOfferById, pickRandomOffer } = require("./offers");
+const { getQrSigningSecret, createQrRedemptionToken, verifyQrRedemptionToken } = require("./qr_token");
+
+let loggedMissingQrSecret = false;
+function getConfiguredQrSecret() {
+  const secret = getQrSigningSecret({ isProduction: isProductionServer });
+  if (!secret && isProductionServer && !loggedMissingQrSecret) {
+    loggedMissingQrSecret = true;
+    console.error("QR_SIGNING_SECRET is not set (or under 16 characters): QR offer token generation is unavailable in production until QR_SIGNING_SECRET is configured.");
+  }
+  return secret;
+}
+
+function issueClaimQrToken(claimId, gameSessionId) {
+  const secret = getConfiguredQrSecret();
+  if (!secret || !claimId || !gameSessionId) return null;
+  return createQrRedemptionToken(claimId, gameSessionId, secret);
+}
 
 function buildOfferPayload(row) {
   const base = (row && getOfferById(row.offer_id || row.assigned_offer_id)) || DEFAULT_OFFER;
@@ -389,7 +406,20 @@ function hashAdminToken(rawToken) {
   return crypto.createHash("sha256").update(rawToken).digest("hex");
 }
 
-function adminSessionCookie(token, maxAgeSeconds) {
+function isLoopbackAddress(addr) {
+  return addr === "127.0.0.1" || addr === "::1" || addr === "::ffff:127.0.0.1";
+}
+
+function isHttpsRequest(req) {
+  if (isProductionServer || (req && req.socket && req.socket.encrypted)) return true;
+  const peer = req && req.socket && req.socket.remoteAddress;
+  if (!isLoopbackAddress(peer)) return false;
+  const protoHeader = req && req.headers ? req.headers["x-forwarded-proto"] : "";
+  const firstProto = String(protoHeader || "").split(",")[0].trim().toLowerCase();
+  return firstProto === "https";
+}
+
+function adminSessionCookie(token, maxAgeSeconds, req = null) {
   const attributes = [
     `${ADMIN_SESSION_COOKIE}=${token}`,
     "Path=/",
@@ -397,7 +427,7 @@ function adminSessionCookie(token, maxAgeSeconds) {
     "SameSite=Strict",
     `Max-Age=${maxAgeSeconds}`
   ];
-  if (isProductionServer) attributes.push("Secure");
+  if (isHttpsRequest(req)) attributes.push("Secure");
   return attributes.join("; ");
 }
 
@@ -464,7 +494,7 @@ function isSameOriginRequest(req) {
   if (typeof origin !== "string" || !host) return false;
   try {
     const parsedOrigin = new URL(origin);
-    const expectedProtocol = isProductionServer ? "https:" : (req.socket && req.socket.encrypted ? "https:" : "http:");
+    const expectedProtocol = isHttpsRequest(req) ? "https:" : "http:";
     return parsedOrigin.protocol === expectedProtocol && parsedOrigin.host.toLowerCase() === String(host).toLowerCase();
   } catch (_) {
     return false;
@@ -504,7 +534,7 @@ async function getPlayerSession(req, { throwOnDatabaseError = false } = {}) {
   }
 }
 
-function playerSessionCookie(token, maxAgeSeconds) {
+function playerSessionCookie(token, maxAgeSeconds, req = null) {
   const attributes = [
     `${PLAYER_SESSION_COOKIE}=${token}`,
     "Path=/",
@@ -512,7 +542,7 @@ function playerSessionCookie(token, maxAgeSeconds) {
     "SameSite=Lax",
     `Max-Age=${maxAgeSeconds}`
   ];
-  if (isProductionServer) attributes.push("Secure");
+  if (isHttpsRequest(req)) attributes.push("Secure");
   return attributes.join("; ");
 }
 
@@ -533,7 +563,7 @@ const MIME_TYPES = {
 
 // Public static allowlist: the game page, its scripts/styles, and image/font assets.
 // Source files, tests, scripts, data files, migrations and .env are never served.
-const PUBLIC_STATIC_FILES = new Set(["/index.html", "/app.js", "/styles.css", "/game_config.js", "/offers.js", "/popup.js"]);
+const PUBLIC_STATIC_FILES = new Set(["/index.html", "/app.js", "/styles.css", "/game_config.js", "/offers.js", "/popup.js", "/qr_code.js"]);
 // Nested folders are allowed (e.g. /assets/images/broast/thigh.png); folder names cannot contain dots.
 const PUBLIC_ASSET_PATTERN = /^\/assets\/(?:[A-Za-z0-9_-]+\/)*[A-Za-z0-9_-]+(?:\.[A-Za-z0-9_-]+)*\.(?:png|jpe?g|svg|ico|woff2?)$/i;
 
@@ -932,7 +962,222 @@ function serveAdminDashboardHtml(res) {
       .filter-bar { width: 100%; }
       .filter-select, .filter-input, .offer-search { width: 100%; min-width: 0; }
       th, td { padding: 10px 11px; font-size: 12px; }
+      .qr-scan-open-btn { width: 100%; justify-content: center; }
     }
+
+    /* QR Scanner Modal */
+    .qr-modal-backdrop {
+      position: fixed;
+      inset: 0;
+      z-index: 9000;
+      display: none;
+      align-items: center;
+      justify-content: center;
+      padding: 16px;
+      background: rgba(20, 0, 2, 0.78);
+      backdrop-filter: blur(4px);
+      overflow-y: auto;
+    }
+    .qr-modal-backdrop.is-open { display: flex; }
+    .qr-modal-card {
+      width: min(100%, 460px);
+      background: var(--surface-card);
+      border: 1px solid var(--border-gold);
+      border-top: 4px solid var(--gold-500);
+      border-radius: 20px;
+      padding: 22px 20px;
+      box-shadow: 0 24px 60px rgba(0, 0, 0, 0.6);
+      color: var(--cream-50);
+    }
+    .qr-modal-header {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 12px;
+      margin-bottom: 14px;
+    }
+    .qr-modal-title {
+      font-family: var(--font-display);
+      font-size: 18px;
+      font-weight: 700;
+      color: var(--gold-500);
+    }
+    .qr-close-btn {
+      width: 34px;
+      height: 34px;
+      border-radius: 50%;
+      border: 1px solid var(--border-gold);
+      background: var(--surface-inner);
+      color: var(--cream-50);
+      font-size: 16px;
+      cursor: pointer;
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+    }
+    .qr-close-btn:hover { border-color: var(--gold-500); color: var(--gold-500); }
+    .qr-camera-box {
+      position: relative;
+      width: 100%;
+      aspect-ratio: 4 / 3;
+      border-radius: 14px;
+      overflow: hidden;
+      background: #1a0002;
+      border: 1px solid var(--border-gold);
+      margin-bottom: 12px;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+    }
+    .qr-camera-box[hidden] { display: none; }
+    #qr-video {
+      width: 100%;
+      height: 100%;
+      object-fit: cover;
+      display: block;
+    }
+    .qr-reticle {
+      position: absolute;
+      width: 58%;
+      aspect-ratio: 1 / 1;
+      border: 2px solid rgba(246, 237, 8, 0.8);
+      border-radius: 14px;
+      box-shadow: 0 0 0 9999px rgba(0, 0, 0, 0.28);
+      pointer-events: none;
+    }
+    .qr-scanner-status {
+      font-size: 12.5px;
+      line-height: 1.45;
+      padding: 9px 12px;
+      border-radius: 10px;
+      background: var(--surface-inner);
+      border: 1px solid var(--chip-line);
+      color: var(--text-muted);
+      margin-bottom: 12px;
+    }
+    .qr-scanner-status.is-error { color: var(--danger); border-color: rgba(255, 138, 128, 0.45); }
+    .qr-scanner-status.is-success { color: var(--success); border-color: rgba(91, 208, 143, 0.45); }
+    [data-popup-key="qr-redeem-confirm"] .sm-popup {
+      background: var(--surface-card);
+      color: var(--cream-50);
+      padding: 32px clamp(20px, 5vw, 32px);
+      border-radius: 22px;
+      max-width: 410px;
+      width: 100%;
+      text-align: center;
+      box-shadow: 0 20px 50px rgba(0, 0, 0, 0.45);
+      border: 1px solid var(--border-gold);
+      border-top: 5px solid var(--gold-600);
+    }
+    [data-popup-key="qr-redeem-confirm"] .sm-popup-icon {
+      background: rgba(246, 237, 8, 0.12);
+      color: var(--gold-500);
+      border: 1px solid var(--border-gold);
+    }
+    [data-popup-key="qr-redeem-confirm"] .sm-popup-title {
+      font-family: var(--font-display);
+      font-size: 22px;
+      font-weight: 700;
+      color: var(--gold-500);
+      margin-bottom: 10px;
+    }
+    [data-popup-key="qr-redeem-confirm"] .sm-popup-message {
+      font-family: var(--sans);
+      font-size: 13.5px;
+      color: var(--cream-50);
+      line-height: 1.55;
+      white-space: pre-line;
+      margin-bottom: 22px;
+    }
+    [data-popup-key="qr-redeem-confirm"] .sm-popup-actions {
+      gap: 10px;
+    }
+    [data-popup-key="qr-redeem-confirm"] .sm-popup-btn.is-primary {
+      background: var(--gold-500);
+      color: var(--brown-900);
+      border: 1px solid rgba(212, 168, 42, 0.75);
+      box-shadow: none;
+      outline: none;
+      border-radius: 999px;
+      font-family: var(--font-display);
+      font-weight: 700;
+      font-size: 13.5px;
+      letter-spacing: 0.08em;
+      min-height: 46px;
+    }
+    [data-popup-key="qr-redeem-confirm"] .sm-popup-btn.is-primary:hover {
+      background: #fff238;
+      box-shadow: none;
+    }
+    [data-popup-key="qr-redeem-confirm"] .sm-popup-btn.is-primary:focus-visible {
+      outline: 2px solid var(--gold-500);
+      outline-offset: 2px;
+      box-shadow: none;
+    }
+    [data-popup-key="qr-redeem-confirm"] .sm-popup-btn.is-secondary {
+      background: var(--surface-inner);
+      color: var(--cream-50);
+      border: 1px solid var(--border-gold);
+      border-radius: 999px;
+      font-family: var(--font-display);
+      font-weight: 700;
+      font-size: 13px;
+      letter-spacing: 0.08em;
+      min-height: 46px;
+    }
+    [data-popup-key="qr-redeem-confirm"] .sm-popup-btn.is-secondary:hover {
+      border-color: var(--gold-500);
+    }
+    [data-popup-key="qr-redeem-confirm"] .sm-popup-close {
+      color: var(--text-muted);
+    }
+    .qr-manual-form {
+      display: flex;
+      gap: 8px;
+      flex-wrap: wrap;
+      margin-bottom: 14px;
+    }
+    .qr-manual-input {
+      flex: 1 1 200px;
+      min-width: 0;
+      min-height: 40px;
+      padding: 8px 12px;
+      border-radius: 10px;
+      background: var(--surface-inner);
+      border: 1px solid var(--border-gold);
+      color: var(--cream-50);
+      font-family: var(--sans);
+      font-size: 12.5px;
+      outline: none;
+    }
+    .qr-manual-input:focus { border-color: var(--gold-500); }
+    .qr-preview-card {
+      padding: 14px;
+      border-radius: 14px;
+      background: var(--surface-inner);
+      border: 1px solid var(--border-gold);
+    }
+    .qr-preview-card[hidden] { display: none; }
+    .qr-preview-row {
+      display: flex;
+      justify-content: space-between;
+      align-items: baseline;
+      gap: 10px;
+      padding: 5px 0;
+      font-size: 12.5px;
+      border-bottom: 1px solid rgba(212, 168, 42, 0.14);
+    }
+    .qr-preview-row:last-of-type { border-bottom: none; }
+    .qr-preview-label { color: var(--text-muted); font-weight: 600; }
+    .qr-preview-val { color: var(--cream-50); font-weight: 700; text-align: right; }
+    .qr-preview-offer { color: var(--gold-500); font-size: 14px; }
+    .qr-preview-actions {
+      display: flex;
+      gap: 8px;
+      flex-wrap: wrap;
+      margin-top: 14px;
+    }
+    .qr-preview-actions .btn { flex: 1 1 140px; justify-content: center; min-height: 40px; }
   </style>
 </head>
 <body>
@@ -1031,6 +1276,21 @@ function serveAdminDashboardHtml(res) {
       <!-- Privacy & Retention Notice -->
       <div class="privacy-notice">
         <strong>Privacy &amp; Security Notice:</strong> All metrics and events recorded use pseudonymous, first-party browser identifiers. Customer offer claim information is stored in verified database storage solely for MOZON offer fulfillment.
+      </div>
+    </div>
+
+    <!-- QR Scanner Modal -->
+    <div id="qr-scanner-modal" class="qr-modal-backdrop" role="dialog" aria-modal="true" aria-labelledby="qr-modal-title" hidden>
+      <div class="qr-modal-card">
+        <div class="qr-modal-header">
+          <h3 class="qr-modal-title" id="qr-modal-title">Scan Customer Offer QR</h3>
+          <button type="button" id="close-qr-scanner-btn" class="qr-close-btn" aria-label="Close QR scanner">✕</button>
+        </div>
+        <div class="qr-camera-box" id="qr-camera-box">
+          <video id="qr-video" playsinline muted autoplay></video>
+          <div class="qr-reticle" aria-hidden="true"></div>
+        </div>
+        <div class="qr-scanner-status" id="qr-scanner-status" role="status" aria-live="polite">Point the camera at the customer's offer QR code.</div>
       </div>
     </div>
 
@@ -1134,6 +1394,8 @@ function serveAdminDashboardHtml(res) {
         } else if (res.status === 401) {
           adminPopup("session", { key: "admin-login", icon: "lock", tone: "danger", title: "Incorrect password", message: "That password isn't right. Please check it and try again." })
             .then(() => { passInput.select(); });
+        } else if (res.status === 403) {
+          adminPopup("session", { key: "admin-login", icon: "lock", tone: "danger", title: "Request blocked", message: (data && data.message) || "Cross-origin admin login is not allowed." });
         } else if (res.status === 503) {
           adminPopup("server", { key: "admin-login", title: "Admin sign-in unavailable", message: "Admin sign-in isn't available on the server right now. Please contact the site owner." });
         } else {
@@ -1238,9 +1500,8 @@ function serveAdminDashboardHtml(res) {
           const when = c.claimedAt ? new Date(c.claimedAt).toLocaleString() : "";
           statusCell = \`<span class="badge-event status-claimed">Claimed</span><span class="offer-sub">\${when ? "Claimed on " + escapeHtml(when) : "Already claimed"}</span>\`;
         } else {
-          const busy = claimsInFlight.has(c.customerId);
           statusCell = \`<span class="badge-event status-unclaimed">Unclaimed</span><span class="offer-sub">\${c.unlockedInGame ? "Offer unlocked in game" : "Eligible"}</span>
-            <div class="claim-actions"><button type="button" class="claim-btn" data-claim-customer="\${cid}" \${busy ? "disabled" : ""}>\${busy ? "Claiming…" : "Claim"}</button></div>\`;
+            <div class="claim-actions"><button type="button" class="claim-btn qr-row-scan-btn" data-scan-customer="\${cid}">📷 SCAN QR</button></div>\`;
         }
         return \`<tr>
           <td style="white-space: nowrap;"><strong>\${escapeHtml(c.mobileNumber)}</strong></td>
@@ -1361,8 +1622,10 @@ function serveAdminDashboardHtml(res) {
     }
 
     document.getElementById("customer-offers-tbody").addEventListener("click", (event) => {
-      const button = event.target.closest("[data-claim-customer]");
-      if (button && !button.disabled) claimCustomerOffer(button.getAttribute("data-claim-customer"));
+      const scanBtn = event.target.closest("[data-scan-customer]");
+      if (scanBtn && !scanBtn.disabled) {
+        openQrScannerForCustomer(scanBtn.getAttribute("data-scan-customer"));
+      }
     });
     document.getElementById("offer-search-input").addEventListener("input", () => {
       document.getElementById("offer-notice").textContent = "";
@@ -1406,6 +1669,371 @@ function serveAdminDashboardHtml(res) {
         "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;"
       }[m]));
     }
+
+    // -----------------------------------------------------------------------
+    // QR Scanner & Redemption UI (uses POST /api/admin/offers/qr/preview & /redeem)
+    // -----------------------------------------------------------------------
+    const closeQrScannerBtn = document.getElementById("close-qr-scanner-btn");
+    const qrScannerModal = document.getElementById("qr-scanner-modal");
+    const qrModalTitle = document.getElementById("qr-modal-title");
+    const qrCameraBox = document.getElementById("qr-camera-box");
+    const qrVideo = document.getElementById("qr-video");
+    const qrScannerStatus = document.getElementById("qr-scanner-status");
+
+    let qrMediaStream = null;
+    let qrScanLoopTimer = null;
+    let qrBarcodeDetector = null;
+    let qrScanInFlight = false;
+    let lastScannedQrToken = "";
+    let isRedeemingQr = false;
+    let selectedQrCustomer = null;
+    let usbScanBuffer = "";
+    let usbScanLastKeyTime = 0;
+    let usbScanTimer = null;
+    const USB_SCAN_MAX_INTERVAL_MS = 120;
+    const USB_SCAN_IDLE_RESET_MS = 180;
+    const USB_SCAN_MIN_LENGTH = 20;
+
+    function resetUsbScannerBuffer() {
+      usbScanBuffer = "";
+      usbScanLastKeyTime = 0;
+      if (usbScanTimer) {
+        clearTimeout(usbScanTimer);
+        usbScanTimer = null;
+      }
+    }
+
+    function setQrStatus(message, tone = "") {
+      if (!qrScannerStatus) return;
+      qrScannerStatus.textContent = message;
+      qrScannerStatus.className = "qr-scanner-status" + (tone ? " is-" + tone : "");
+    }
+
+    function stopQrCamera() {
+      if (qrScanLoopTimer) {
+        window.clearTimeout(qrScanLoopTimer);
+        qrScanLoopTimer = null;
+      }
+      if (qrVideo) {
+        try { qrVideo.pause(); } catch (_) {}
+        qrVideo.srcObject = null;
+      }
+      if (qrMediaStream) {
+        try {
+          qrMediaStream.getTracks().forEach((track) => track.stop());
+        } catch (_) {}
+        qrMediaStream = null;
+      }
+    }
+
+    function formatQrClaimDetails(c, statusLabel) {
+      const customerName = c.customerName || "Customer";
+      const offerTitle = c.offerTitle || (c.offer && (c.offer.highlight || c.offer.title)) || "-";
+      return "Customer: " + customerName + "\\nOffer: " + offerTitle + "\\nStatus: " + statusLabel;
+    }
+
+    function showQrAlreadyRedeemedPopup(claim) {
+      const msg = claim
+        ? formatQrClaimDetails(claim, "ALREADY REDEEMED")
+        : "This offer has already been redeemed.";
+      if (window.SoofiPopup) {
+        return window.SoofiPopup.show({
+          type: "info",
+          icon: "lock",
+          tone: "danger",
+          key: "qr-already-redeemed",
+          title: "ALREADY REDEEMED",
+          message: msg,
+          dismissible: true,
+          actions: [{ label: "Close", value: "close", primary: true }]
+        });
+      }
+      return Promise.resolve(null);
+    }
+
+    function showQrSuccessPopup(claim) {
+      const msg = formatQrClaimDetails(claim, "CLAIMED");
+      if (window.SoofiPopup) {
+        return window.SoofiPopup.show({
+          type: "info",
+          icon: "success",
+          tone: "success",
+          key: "qr-redeem-success",
+          title: "OFFER SUCCESSFULLY REDEEMED",
+          message: msg,
+          dismissible: true,
+          actions: [{ label: "Done", value: "done", primary: true }]
+        });
+      }
+      return Promise.resolve(null);
+    }
+
+    async function confirmAndRedeemQrToken(cleanToken, previewClaim) {
+      if (!cleanToken || isRedeemingQr) return;
+      const customerName = previewClaim.customerName || "Customer";
+      const offerTitle = previewClaim.offerTitle || (previewClaim.offer && (previewClaim.offer.highlight || previewClaim.offer.title)) || "Offer";
+      const confirmed = window.SoofiPopup
+        ? await window.SoofiPopup.confirm({
+            key: "qr-redeem-confirm",
+            icon: "gift",
+            title: "Confirm Offer Redemption",
+            message: "Customer: " + customerName + "\\nOffer: " + offerTitle + "\\n\\nAre you sure you want to mark this offer as claimed?",
+            confirmLabel: "CONFIRM REDEMPTION",
+            cancelLabel: "CANCEL"
+          })
+        : window.confirm("Confirm redemption for " + customerName + " (" + offerTitle + ")?");
+      if (!confirmed) {
+        setQrStatus("Redemption cancelled. Close or re-open scanner to scan again.");
+        return;
+      }
+
+      isRedeemingQr = true;
+      setQrStatus("Redeeming offer…");
+      try {
+        const res = await adminFetch("/api/admin/offers/qr/redeem", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({
+            qrToken: cleanToken,
+            ...(selectedQrCustomer ? {
+              expectedCustomerId: selectedQrCustomer.customerId,
+              ...(selectedQrCustomer.claimId ? { expectedClaimId: selectedQrCustomer.claimId } : {})
+            } : {})
+          })
+        });
+        let data = null;
+        try { data = await res.json(); } catch (_) {}
+        if (!res.ok || !data || !data.success || !data.claim) {
+          setQrStatus((data && data.message) || "Redemption failed. Please try again.", "error");
+          return;
+        }
+        closeQrScannerModal();
+        loadCustomerOffers();
+        loadOverview();
+        if (data.alreadyRedeemed) {
+          await showQrAlreadyRedeemedPopup(data.claim);
+        } else {
+          await showQrSuccessPopup(data.claim);
+        }
+      } catch (err) {
+        if (err && err.message === "unauthorized") {
+          closeQrScannerModal();
+          return;
+        }
+        setQrStatus("Network error while redeeming offer. Please try again.", "error");
+      } finally {
+        isRedeemingQr = false;
+      }
+    }
+
+    async function previewQrToken(token) {
+      const cleanToken = String(token || "").trim();
+      if (!cleanToken || qrScanInFlight) return;
+      qrScanInFlight = true;
+      lastScannedQrToken = cleanToken;
+      stopQrCamera();
+      setQrStatus("Verifying QR code with server…");
+
+      try {
+        const res = await adminFetch("/api/admin/offers/qr/preview", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({
+            qrToken: cleanToken,
+            ...(selectedQrCustomer ? {
+              expectedCustomerId: selectedQrCustomer.customerId,
+              ...(selectedQrCustomer.claimId ? { expectedClaimId: selectedQrCustomer.claimId } : {})
+            } : {})
+          })
+        });
+        let data = null;
+        try { data = await res.json(); } catch (_) {}
+        if (!res.ok || !data || !data.success || !data.claim) {
+          setQrStatus((data && data.message) || "Invalid or unrecognized QR code.", "error");
+          return;
+        }
+        if (selectedQrCustomer && data.claim.customerId && data.claim.customerId !== selectedQrCustomer.customerId) {
+          setQrStatus("This QR code belongs to a different customer.", "error");
+          return;
+        }
+        if (selectedQrCustomer && selectedQrCustomer.claimId && data.claim.claimId !== selectedQrCustomer.claimId) {
+          setQrStatus("This QR code does not belong to the selected customer offer.", "error");
+          return;
+        }
+        if (data.alreadyRedeemed || data.claim.claimStatus === "claimed") {
+          closeQrScannerModal();
+          await showQrAlreadyRedeemedPopup(data.claim);
+          return;
+        }
+        await confirmAndRedeemQrToken(cleanToken, data.claim);
+      } catch (err) {
+        if (err && err.message === "unauthorized") {
+          closeQrScannerModal();
+          return;
+        }
+        setQrStatus("Network error while verifying QR code. Please try again.", "error");
+      } finally {
+        qrScanInFlight = false;
+      }
+    }
+
+    async function startQrCamera() {
+      stopQrCamera();
+      lastScannedQrToken = "";
+      if (window.isSecureContext === false) {
+        if (qrCameraBox) qrCameraBox.hidden = true;
+        setQrStatus("Camera scanning requires a secure HTTPS connection. Open this dashboard using its HTTPS address, or use a wired USB QR scanner.");
+        return;
+      }
+      if (!navigator.mediaDevices || typeof navigator.mediaDevices.getUserMedia !== "function") {
+        if (qrCameraBox) qrCameraBox.hidden = true;
+        setQrStatus("Camera access is not supported in this browser. Ready for wired USB QR scanner.");
+        return;
+      }
+      if (typeof window.BarcodeDetector !== "function") {
+        if (qrCameraBox) qrCameraBox.hidden = true;
+        setQrStatus("Camera QR detection is unavailable in this browser. Ready for wired USB QR scanner.");
+        return;
+      }
+      try {
+        qrBarcodeDetector = qrBarcodeDetector || new window.BarcodeDetector({ formats: ["qr_code"] });
+      } catch (_) {
+        if (qrCameraBox) qrCameraBox.hidden = true;
+        setQrStatus("Camera QR detector could not be initialized. Ready for wired USB QR scanner.");
+        return;
+      }
+
+      if (qrCameraBox) qrCameraBox.hidden = false;
+      setQrStatus("Requesting camera access… (or scan with a wired USB QR scanner)");
+      try {
+        qrMediaStream = await navigator.mediaDevices.getUserMedia({
+          video: { facingMode: { ideal: "environment" } },
+          audio: false
+        });
+        if (!qrScannerModal.classList.contains("is-open")) {
+          stopQrCamera();
+          return;
+        }
+        qrVideo.srcObject = qrMediaStream;
+        await qrVideo.play();
+        setQrStatus("Point the camera at the customer's offer QR code, or scan with a wired USB QR scanner.");
+
+        const tick = async () => {
+          if (!qrScannerModal.classList.contains("is-open") || !qrMediaStream) return;
+          if (!qrScanInFlight && qrVideo.readyState >= 2) {
+            try {
+              const codes = await qrBarcodeDetector.detect(qrVideo);
+              if (codes && codes.length > 0 && codes[0].rawValue) {
+                const raw = String(codes[0].rawValue).trim();
+                if (raw && raw !== lastScannedQrToken) {
+                  await previewQrToken(raw);
+                  return;
+                }
+              }
+            } catch (_) {}
+          }
+          qrScanLoopTimer = window.setTimeout(tick, 180);
+        };
+        qrScanLoopTimer = window.setTimeout(tick, 180);
+      } catch (err) {
+        stopQrCamera();
+        if (qrCameraBox) qrCameraBox.hidden = true;
+        const errName = err && err.name ? err.name : "";
+        if (errName === "SecurityError" || window.isSecureContext === false) {
+          setQrStatus("Camera scanning requires a secure HTTPS connection. Open this dashboard using its HTTPS address, or use a wired USB QR scanner.");
+        } else if (errName === "NotAllowedError" || errName === "PermissionDeniedError") {
+          setQrStatus("Camera permission was denied. Allow camera access or use a wired USB QR scanner.");
+        } else if (errName === "NotFoundError" || errName === "DevicesNotFoundError" || errName === "OverconstrainedError") {
+          setQrStatus("No camera was found on this device. Ready for wired USB QR scanner.");
+        } else {
+          setQrStatus("Could not initialize the camera. Ready for wired USB QR scanner.");
+        }
+      }
+    }
+
+    function handleUsbScannerKeydown(e) {
+      if (!qrScannerModal || !qrScannerModal.classList.contains("is-open")) return;
+      if (qrScanInFlight || isRedeemingQr) return;
+      if (e.ctrlKey || e.metaKey || e.altKey) return;
+      const activeTag = document.activeElement && document.activeElement.tagName ? document.activeElement.tagName.toUpperCase() : "";
+      if (activeTag === "INPUT" || activeTag === "TEXTAREA" || activeTag === "SELECT") return;
+
+      if (e.key === "Enter" || e.key === "NumpadEnter") {
+        const candidate = usbScanBuffer.trim();
+        const now = Date.now();
+        const withinSpeedWindow = usbScanLastKeyTime > 0 && (now - usbScanLastKeyTime) <= USB_SCAN_MAX_INTERVAL_MS;
+        resetUsbScannerBuffer();
+        if (candidate.length >= USB_SCAN_MIN_LENGTH && withinSpeedWindow) {
+          e.preventDefault();
+          if (candidate !== lastScannedQrToken) {
+            previewQrToken(candidate);
+          }
+        }
+        return;
+      }
+
+      if (e.key === "Shift" || e.key === "CapsLock" || e.key === "Dead") return;
+
+      if (e.key && e.key.length === 1) {
+        const now = Date.now();
+        if (usbScanLastKeyTime > 0 && (now - usbScanLastKeyTime) > USB_SCAN_MAX_INTERVAL_MS) {
+          usbScanBuffer = "";
+        }
+        usbScanBuffer += e.key;
+        usbScanLastKeyTime = now;
+        if (usbScanTimer) clearTimeout(usbScanTimer);
+        usbScanTimer = window.setTimeout(resetUsbScannerBuffer, USB_SCAN_IDLE_RESET_MS);
+      } else {
+        resetUsbScannerBuffer();
+      }
+    }
+
+    function openQrScannerForCustomer(customerId) {
+      if (!qrScannerModal) return;
+      const customer = customerOffers.find((c) => c.customerId === customerId);
+      if (!customer || customer.claimed) return;
+      resetUsbScannerBuffer();
+      selectedQrCustomer = {
+        customerId: customer.customerId,
+        claimId: customer.claimId || null,
+        label: (customer.name ? customer.name + " · " : "") + customer.mobileNumber
+      };
+      if (qrModalTitle) {
+        qrModalTitle.textContent = "Scan QR · " + (customer.name || customer.mobileNumber);
+      }
+      qrScannerModal.hidden = false;
+      qrScannerModal.classList.add("is-open");
+      startQrCamera();
+    }
+
+    function closeQrScannerModal() {
+      stopQrCamera();
+      resetUsbScannerBuffer();
+      selectedQrCustomer = null;
+      if (qrModalTitle) qrModalTitle.textContent = "Scan Customer Offer QR";
+      if (!qrScannerModal) return;
+      qrScannerModal.classList.remove("is-open");
+      qrScannerModal.hidden = true;
+    }
+
+    if (closeQrScannerBtn) closeQrScannerBtn.addEventListener("click", closeQrScannerModal);
+    if (qrScannerModal) {
+      qrScannerModal.addEventListener("click", (e) => {
+        if (e.target === qrScannerModal) closeQrScannerModal();
+      });
+    }
+    window.addEventListener("keydown", (e) => {
+      if (e.key === "Escape" && qrScannerModal && qrScannerModal.classList.contains("is-open")) {
+        resetUsbScannerBuffer();
+        closeQrScannerModal();
+        return;
+      }
+      handleUsbScannerKeydown(e);
+    });
+    document.addEventListener("visibilitychange", () => {
+      if (document.hidden && qrMediaStream) stopQrCamera();
+    });
+    window.addEventListener("pagehide", stopQrCamera);
 
     checkAuth();
   </script>
@@ -1458,6 +2086,7 @@ async function getPlayerAssignedReward(playerId) {
     const latestClaim = rewardRow.claim_id ? {
       claimId: rewardRow.claim_id,
       gameSessionId: rewardRow.game_session_id,
+      qrToken: issueClaimQrToken(rewardRow.claim_id, rewardRow.game_session_id),
       fullName: rewardRow.full_name,
       verifiedScore: rewardRow.verified_score,
       offer: buildOfferPayload(rewardRow),
@@ -1575,7 +2204,7 @@ async function getPlayerAssignedReward(playerId) {
       });
       const assignedReward = await getPlayerAssignedReward(session.playerId);
       return sendJson(res, 200, { success: true, playerId: session.playerId, assignedReward, expiresAt: expiresAt.toISOString() }, {
-        "Set-Cookie": playerSessionCookie(rawSessionToken, Math.floor(PLAYER_SESSION_TTL_MS / 1000)),
+        "Set-Cookie": playerSessionCookie(rawSessionToken, Math.floor(PLAYER_SESSION_TTL_MS / 1000), req),
         "Cache-Control": "no-store"
       });
     } catch (err) {
@@ -1600,7 +2229,7 @@ async function getPlayerAssignedReward(playerId) {
       const staleCookie = getCookieValue(req, PLAYER_SESSION_COOKIE);
       return sendJson(res, 200, { success: true, authenticated: false, ...getPlayerEntryMode() }, {
         "Cache-Control": "no-store",
-        ...(staleCookie ? { "Set-Cookie": playerSessionCookie("", 0) } : {})
+        ...(staleCookie ? { "Set-Cookie": playerSessionCookie("", 0, req) } : {})
       });
     }
     const assignedReward = await getPlayerAssignedReward(session.player_id);
@@ -1663,7 +2292,7 @@ async function getPlayerAssignedReward(playerId) {
         );
       });
       return sendJson(res, 200, { success: true, demo: true, playerId, displayName, expiresAt: expiresAt.toISOString() }, {
-        "Set-Cookie": playerSessionCookie(rawSessionToken, Math.floor(DEMO_SESSION_TTL_MS / 1000)),
+        "Set-Cookie": playerSessionCookie(rawSessionToken, Math.floor(DEMO_SESSION_TTL_MS / 1000), req),
         "Cache-Control": "no-store"
       });
     } catch (err) {
@@ -1682,7 +2311,7 @@ async function getPlayerAssignedReward(playerId) {
       await db.query("UPDATE player_sessions SET revoked_at = $1 WHERE session_token_hash = $2 AND revoked_at IS NULL", [new Date().toISOString(), tokenHash]);
     }
     return sendJson(res, 200, { success: true }, {
-      "Set-Cookie": playerSessionCookie("", 0),
+      "Set-Cookie": playerSessionCookie("", 0, req),
       "Cache-Control": "no-store"
     });
   }
@@ -2108,6 +2737,10 @@ async function getPlayerAssignedReward(playerId) {
       const rawMobile = `+${authenticatedPlayer.mobile_number}`;
       const cleanEmail = null;
       const nowIso = new Date().toISOString();
+      const qrSecret = getConfiguredQrSecret();
+      if (!qrSecret) {
+        return sendJson(res, 503, { success: false, message: "Offer QR service is temporarily unavailable." });
+      }
 
       // ATOMIC TRANSACTION: Handle claim logic and concurrency
       const result = await db.transaction(async (tx) => {
@@ -2143,6 +2776,7 @@ async function getPlayerAssignedReward(playerId) {
             claim: {
               claimId: existingClaim.claim_id,
               gameSessionId: existingClaim.game_session_id,
+              qrToken: createQrRedemptionToken(existingClaim.claim_id, existingClaim.game_session_id, qrSecret),
               fullName: existingClaim.full_name,
               verifiedScore: existingClaim.verified_score,
               offer: buildOfferPayload(existingClaim),
@@ -2234,6 +2868,7 @@ async function getPlayerAssignedReward(playerId) {
           claim: {
             claimId,
             gameSessionId,
+            qrToken: createQrRedemptionToken(claimId, gameSessionId, qrSecret),
             fullName: cleanName,
             verifiedScore,
             offer,
@@ -2299,12 +2934,17 @@ async function getPlayerAssignedReward(playerId) {
       if (!claim) {
         return sendJson(res, 404, { success: false, message: "No offer claim found for this session." });
       }
+      const qrSecret = getConfiguredQrSecret();
+      if (!qrSecret) {
+        return sendJson(res, 503, { success: false, message: "Offer QR service is temporarily unavailable." });
+      }
 
       return sendJson(res, 200, {
         success: true,
         claim: {
           claimId: claim.claim_id,
           gameSessionId: claim.game_session_id,
+          qrToken: createQrRedemptionToken(claim.claim_id, claim.game_session_id, qrSecret),
           fullName: claim.full_name,
           verifiedScore: claim.verified_score,
           offer: buildOfferPayload(claim),
@@ -2412,7 +3052,7 @@ async function getPlayerAssignedReward(playerId) {
 
       // The token is delivered only via the HttpOnly cookie, never in the JSON body.
       return sendJson(res, 200, { success: true, authenticated: true, expiresAt }, {
-        "Set-Cookie": adminSessionCookie(sessionToken, Math.floor(ADMIN_SESSION_TTL_MS / 1000)),
+        "Set-Cookie": adminSessionCookie(sessionToken, Math.floor(ADMIN_SESSION_TTL_MS / 1000), req),
         "Cache-Control": "no-store"
       });
     } catch (err) {
@@ -2438,7 +3078,7 @@ async function getPlayerAssignedReward(playerId) {
     }
     return sendJson(res, 401, { success: false, authenticated: false, message: "Admin session expired or invalid." }, {
       "Cache-Control": "no-store",
-      ...(session.status === "invalid" ? { "Set-Cookie": adminSessionCookie("", 0) } : {})
+      ...(session.status === "invalid" ? { "Set-Cookie": adminSessionCookie("", 0, req) } : {})
     });
   }
 
@@ -2458,7 +3098,7 @@ async function getPlayerAssignedReward(playerId) {
       }
     }
     return sendJson(res, 200, { success: true, authenticated: false }, {
-      "Set-Cookie": adminSessionCookie("", 0),
+      "Set-Cookie": adminSessionCookie("", 0, req),
       "Cache-Control": "no-store"
     });
   }
@@ -2531,12 +3171,12 @@ async function getPlayerAssignedReward(playerId) {
                COALESCE(lc.offer_id, la.assigned_offer_id, $2) AS offer_id,
                COALESCE(lc.offer_title, $3) AS offer_title,
                COALESCE(lc.offer_badge, $4) AS offer_badge,
-               lc.offer_message, lc.offer_condition,
+               lc.claim_id AS claim_id, lc.offer_message, lc.offer_condition,
                lc.created_at AS unlocked_at, lc.full_name AS claim_name,
                r.claim_id AS redeemed_claim_id, COALESCE(r.redeemed_at, r.created_at) AS claimed_at
         FROM customers cu
         LEFT JOIN LATERAL (
-          SELECT c.offer_id, c.offer_title, c.offer_badge, c.offer_message, c.offer_condition, c.created_at, c.full_name
+          SELECT c.claim_id, c.offer_id, c.offer_title, c.offer_badge, c.offer_message, c.offer_condition, c.created_at, c.full_name
           FROM offer_claims c
           WHERE c.player_id = ANY(cu.player_ids) OR regexp_replace(c.mobile_number, '[^0-9]', '', 'g') = cu.mobile
           ORDER BY c.created_at DESC
@@ -2568,6 +3208,7 @@ async function getPlayerAssignedReward(playerId) {
         const offerMeta = getOfferById(row.offer_id) || DEFAULT_OFFER;
         return {
           customerId: row.mobile,
+          claimId: row.claim_id || null,
           mobileNumber: formatIndianMobileDisplay(row.mobile),
           name: names.name,
           otherNames: names.otherNames,
@@ -2758,6 +3399,254 @@ async function getPlayerAssignedReward(playerId) {
     }
   }
 
+function maskIndianMobile(value) {
+  const digits = String(value || "").replace(/\D/g, "");
+  if (!digits) return null;
+  if (/^91[6-9]\d{9}$/.test(digits)) return `+91 ••••••${digits.slice(-4)}`;
+  if (digits.length > 4) return `${"•".repeat(digits.length - 4)}${digits.slice(-4)}`;
+  return digits;
+}
+
+function buildQrClaimPreview(row) {
+  const offer = buildOfferPayload(row);
+  return {
+    claimId: row.claim_id,
+    gameSessionId: row.game_session_id,
+    customerId: normalizeIndianMobile(row.mobile_number) || null,
+    customerName: row.full_name,
+    mobileNumber: maskIndianMobile(row.mobile_number),
+    verifiedScore: Number(row.verified_score),
+    offerTitle: offer.highlight || offer.title,
+    offer,
+    claimStatus: row.claim_status,
+    createdAt: row.created_at,
+    redeemedAt: row.redeemed_at || null
+  };
+}
+
+async function authenticateAndVerifyQrAdminRequest(req, res) {
+  if (!isSameOriginRequest(req)) {
+    sendJson(res, 403, { success: false, message: "Cross-origin admin requests are not allowed." });
+    return null;
+  }
+  if (!(await checkAdminAuth(req))) {
+    sendJson(res, 401, { success: false, message: "Unauthorized. Admin authentication required." });
+    return null;
+  }
+  let body;
+  try {
+    body = await parseJsonBody(req);
+  } catch (_) {
+    sendJson(res, 400, { success: false, message: "Invalid QR request." });
+    return null;
+  }
+  const qrToken = body && typeof body.qrToken === "string" ? body.qrToken.trim() : "";
+  if (!qrToken) {
+    sendJson(res, 400, { success: false, message: "Missing QR token." });
+    return null;
+  }
+  const qrSecret = getConfiguredQrSecret();
+  if (!qrSecret) {
+    sendJson(res, 503, { success: false, message: "Offer QR service is temporarily unavailable." });
+    return null;
+  }
+  const verified = verifyQrRedemptionToken(qrToken, qrSecret);
+  if (!verified.valid) {
+    sendJson(res, 400, { success: false, message: "Invalid or tampered QR token." });
+    return null;
+  }
+  let expectedCustomerId = null;
+  if (body && body.expectedCustomerId !== undefined && body.expectedCustomerId !== null && body.expectedCustomerId !== "") {
+    expectedCustomerId = normalizeIndianMobile(typeof body.expectedCustomerId === "string" ? body.expectedCustomerId : "");
+    if (!expectedCustomerId) {
+      sendJson(res, 400, { success: false, message: "Invalid expected customer identifier." });
+      return null;
+    }
+  }
+  let expectedClaimId = null;
+  if (body && body.expectedClaimId !== undefined && body.expectedClaimId !== null && body.expectedClaimId !== "") {
+    if (typeof body.expectedClaimId !== "string" || body.expectedClaimId.trim().length === 0 || body.expectedClaimId.trim().length > 64) {
+      sendJson(res, 400, { success: false, message: "Invalid expected claim identifier." });
+      return null;
+    }
+    expectedClaimId = body.expectedClaimId.trim();
+  }
+  return { ...verified, expectedCustomerId, expectedClaimId };
+}
+
+  // -------------------------------------------------------------------------
+  // 7d. ADMIN API: POST /api/admin/offers/qr/preview
+  // Verifies signed QR token and returns claim preview without modifying the DB.
+  // -------------------------------------------------------------------------
+  if (pathname === "/api/admin/offers/qr/preview" && method === "POST") {
+    const verified = await authenticateAndVerifyQrAdminRequest(req, res);
+    if (!verified) return;
+
+    try {
+      const row = await db.queryOne(`
+        SELECT claim_id, game_session_id, player_id, full_name, mobile_number,
+               verified_score, offer_id, offer_title, offer_badge, offer_message,
+               offer_condition, discount_percent, min_order_value, claim_status,
+               created_at, redeemed_at
+        FROM offer_claims
+        WHERE claim_id = $1 AND game_session_id = $2
+      `, [verified.claimId, verified.gameSessionId]);
+
+      if (!row) {
+        return sendJson(res, 404, { success: false, message: "No matching offer claim was found for this QR code." });
+      }
+      if (verified.expectedCustomerId) {
+        const claimMobile = normalizeIndianMobile(row.mobile_number) || String(row.mobile_number || "").replace(/\D/g, "");
+        if (claimMobile !== verified.expectedCustomerId) {
+          return sendJson(res, 409, { success: false, code: "customer_mismatch", message: "This QR code belongs to a different customer." });
+        }
+      }
+      if (verified.expectedClaimId && (verified.claimId !== verified.expectedClaimId || row.claim_id !== verified.expectedClaimId)) {
+        return sendJson(res, 409, { success: false, code: "claim_mismatch", message: "This QR code does not belong to the selected customer offer." });
+      }
+
+      let alreadyRedeemed = row.claim_status === "claimed";
+      let duplicateOfferClaimed = false;
+      if (!alreadyRedeemed) {
+        const mobileDigits = normalizeIndianMobile(row.mobile_number) || String(row.mobile_number || "").replace(/\D/g, "");
+        if (mobileDigits) {
+          const existingOfferClaim = await db.queryOne(`
+            SELECT claim_id FROM offer_claims
+            WHERE claim_status = 'claimed' AND offer_id = $1
+              AND regexp_replace(mobile_number, '[^0-9]', '', 'g') = $2
+            LIMIT 1
+          `, [row.offer_id, mobileDigits]);
+          if (existingOfferClaim) {
+            alreadyRedeemed = true;
+            duplicateOfferClaimed = true;
+          }
+        }
+      }
+
+      return sendJson(res, 200, {
+        success: true,
+        alreadyRedeemed,
+        duplicateOfferClaimed,
+        claim: buildQrClaimPreview(row)
+      }, { "Cache-Control": "no-store" });
+    } catch (err) {
+      console.error("QR preview lookup failed.");
+      return sendJson(res, 500, { success: false, message: "Could not verify this QR code right now." });
+    }
+  }
+
+  // -------------------------------------------------------------------------
+  // 7e. ADMIN API: POST /api/admin/offers/qr/redeem
+  // Verifies signed QR token and atomically redeems the exact unlocked claim.
+  // -------------------------------------------------------------------------
+  if (pathname === "/api/admin/offers/qr/redeem" && method === "POST") {
+    const verified = await authenticateAndVerifyQrAdminRequest(req, res);
+    if (!verified) return;
+
+    try {
+      const result = await db.transaction(async (tx) => {
+        const lookup = await tx.queryOne(
+          "SELECT mobile_number FROM offer_claims WHERE claim_id = $1 AND game_session_id = $2",
+          [verified.claimId, verified.gameSessionId]
+        );
+        if (!lookup) {
+          return { error: 404, message: "No matching offer claim was found for this QR code." };
+        }
+
+        const mobileDigits = normalizeIndianMobile(lookup.mobile_number) || String(lookup.mobile_number || "").replace(/\D/g, "");
+        const lockKey = mobileDigits ? `offer-claim:${mobileDigits}` : `qr-claim:${verified.claimId}`;
+        await tx.query("SELECT pg_advisory_xact_lock(hashtextextended($1, 0))", [lockKey]);
+
+        const row = await tx.queryOne(`
+          SELECT claim_id, game_session_id, player_id, full_name, mobile_number,
+                 verified_score, offer_id, offer_title, offer_badge, offer_message,
+                 offer_condition, discount_percent, min_order_value, claim_status,
+                 created_at, redeemed_at
+          FROM offer_claims
+          WHERE claim_id = $1 AND game_session_id = $2
+          FOR UPDATE
+        `, [verified.claimId, verified.gameSessionId]);
+
+        if (!row) {
+          return { error: 404, message: "No matching offer claim was found for this QR code." };
+        }
+        if (verified.expectedCustomerId && mobileDigits !== verified.expectedCustomerId) {
+          return { error: 409, message: "This QR code belongs to a different customer." };
+        }
+        if (verified.expectedClaimId && (verified.claimId !== verified.expectedClaimId || row.claim_id !== verified.expectedClaimId)) {
+          return { error: 409, message: "This QR code does not belong to the selected customer offer." };
+        }
+        if (row.claim_status === "claimed") {
+          return { alreadyRedeemed: true, claim: buildQrClaimPreview(row) };
+        }
+        if (row.claim_status !== "unlocked") {
+          return { error: 409, message: "This offer claim is not in an unlocked state." };
+        }
+
+        if (mobileDigits) {
+          const duplicateClaimed = await tx.queryOne(`
+            SELECT claim_id, game_session_id, player_id, full_name, mobile_number,
+                   verified_score, offer_id, offer_title, offer_badge, offer_message,
+                   offer_condition, discount_percent, min_order_value, claim_status,
+                   created_at, redeemed_at
+            FROM offer_claims
+            WHERE claim_status = 'claimed' AND offer_id = $1
+              AND regexp_replace(mobile_number, '[^0-9]', '', 'g') = $2
+            ORDER BY redeemed_at DESC NULLS LAST, created_at DESC
+            LIMIT 1
+          `, [row.offer_id, mobileDigits]);
+          if (duplicateClaimed) {
+            return { alreadyRedeemed: true, duplicateOfferClaimed: true, claim: buildQrClaimPreview(duplicateClaimed) };
+          }
+        }
+
+        const nowIso = new Date().toISOString();
+        const updated = await tx.queryOne(`
+          UPDATE offer_claims
+          SET claim_status = 'claimed', redeemed_at = $3
+          WHERE claim_id = $1 AND game_session_id = $2 AND claim_status = 'unlocked'
+          RETURNING claim_id, game_session_id, player_id, full_name, mobile_number,
+                    verified_score, offer_id, offer_title, offer_badge, offer_message,
+                    offer_condition, discount_percent, min_order_value, claim_status,
+                    created_at, redeemed_at
+        `, [verified.claimId, verified.gameSessionId, nowIso]);
+
+        if (!updated) {
+          const current = await tx.queryOne(`
+            SELECT claim_id, game_session_id, player_id, full_name, mobile_number,
+                   verified_score, offer_id, offer_title, offer_badge, offer_message,
+                   offer_condition, discount_percent, min_order_value, claim_status,
+                   created_at, redeemed_at
+            FROM offer_claims
+            WHERE claim_id = $1 AND game_session_id = $2
+          `, [verified.claimId, verified.gameSessionId]);
+          if (current && current.claim_status === "claimed") {
+            return { alreadyRedeemed: true, claim: buildQrClaimPreview(current) };
+          }
+          return { error: 409, message: "This claim could not be redeemed." };
+        }
+
+        return { redeemed: true, alreadyRedeemed: false, claim: buildQrClaimPreview(updated) };
+      });
+
+      if (result.error) {
+        return sendJson(res, result.error, { success: false, message: result.message });
+      }
+      return sendJson(res, 200, {
+        success: true,
+        alreadyRedeemed: Boolean(result.alreadyRedeemed),
+        duplicateOfferClaimed: Boolean(result.duplicateOfferClaimed),
+        claim: result.claim
+      }, { "Cache-Control": "no-store" });
+    } catch (err) {
+      if (err && err.code === "23505") {
+        return sendJson(res, 409, { success: false, message: "This offer has already been redeemed for this mobile number." });
+      }
+      console.error("QR offer redemption failed.");
+      return sendJson(res, 500, { success: false, message: "Could not complete QR redemption. Please try again." });
+    }
+  }
+
   // -------------------------------------------------------------------------
   // 8. ADMIN API: GET /api/admin/analytics/events (Filterable Event History)
   // -------------------------------------------------------------------------
@@ -2861,3 +3750,8 @@ module.exports = server;
 module.exports.server = server;
 module.exports.handleRequest = handleRequest;
 module.exports.dbReadyPromise = dbReadyPromise;
+module.exports.isLoopbackAddress = isLoopbackAddress;
+module.exports.isHttpsRequest = isHttpsRequest;
+module.exports.isSameOriginRequest = isSameOriginRequest;
+module.exports.adminSessionCookie = adminSessionCookie;
+module.exports.playerSessionCookie = playerSessionCookie;

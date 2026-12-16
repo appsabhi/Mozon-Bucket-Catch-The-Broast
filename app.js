@@ -1581,6 +1581,9 @@
 
   // Switch between clean game views and update container layout class
   function switchView(targetView, stateName) {
+    if (stateName !== "revealed") {
+      stopClaimStatusPolling();
+    }
     const allViews = [viewIntro, viewPlaying, viewResults];
     allViews.forEach((v) => {
       if (v) {
@@ -3624,12 +3627,174 @@
       rewardOfferCard.style.display = "flex";
     }
 
+    renderClaimQrCode(claim);
+
     try {
       sessionStorage.setItem("soofi_mandi_active_view", "revealed");
       sessionStorage.setItem("soofi_mandi_current_session_id", claim.gameSessionId || "");
     } catch (_) {}
 
     switchView(null, "revealed");
+    startClaimStatusPolling(claim);
+  }
+
+  let lastRenderedQrToken = null;
+  let claimStatusPollTimer = null;
+  let isPollingClaimStatus = false;
+  const CLAIM_POLL_INTERVAL_MS = 3500;
+
+  function stopClaimStatusPolling() {
+    if (claimStatusPollTimer) {
+      window.clearInterval(claimStatusPollTimer);
+      claimStatusPollTimer = null;
+    }
+  }
+
+  async function pollClaimStatusOnce() {
+    if (isPollingClaimStatus || document.hidden) return;
+    if (!document.body.classList.contains("state-revealed")) {
+      stopClaimStatusPolling();
+      return;
+    }
+    const activeClaim = currentClaim;
+    if (!activeClaim || !activeClaim.gameSessionId || activeClaim.claimStatus === "claimed") {
+      stopClaimStatusPolling();
+      return;
+    }
+    isPollingClaimStatus = true;
+    try {
+      const res = await fetch(`/api/offers/claim?gameSessionId=${encodeURIComponent(activeClaim.gameSessionId)}`, {
+        credentials: "same-origin",
+        cache: "no-store"
+      });
+      if (!res.ok) return;
+      const data = await res.json();
+      if (data && data.success && data.claim && data.claim.claimStatus === "claimed") {
+        stopClaimStatusPolling();
+        currentClaim = data.claim;
+        try {
+          localStorage.setItem("soofi_mandi_latest_claim", JSON.stringify(data.claim));
+        } catch (_) {}
+        updatePlayerRewardsUI(data.claim.offer || null, data.claim);
+        revealSpecialOffer(data.claim);
+      }
+    } catch (_) {
+      // Network errors are ignored safely; never falsely mark an offer as claimed.
+    } finally {
+      isPollingClaimStatus = false;
+    }
+  }
+
+  function startClaimStatusPolling(claim) {
+    stopClaimStatusPolling();
+    const isConfirmedUnclaimed = Boolean(
+      claim &&
+      claim.claimId &&
+      claim.claimId !== "assigned" &&
+      claim.claimId !== "pending" &&
+      claim.gameSessionId &&
+      claim.claimStatus !== "claimed"
+    );
+    if (!isConfirmedUnclaimed || document.hidden) return;
+    claimStatusPollTimer = window.setInterval(pollClaimStatusOnce, CLAIM_POLL_INTERVAL_MS);
+  }
+
+  document.addEventListener("visibilitychange", () => {
+    if (document.hidden) {
+      stopClaimStatusPolling();
+    } else if (document.body.classList.contains("state-revealed") && currentClaim) {
+      startClaimStatusPolling(currentClaim);
+      pollClaimStatusOnce();
+    }
+  });
+  window.addEventListener("pagehide", stopClaimStatusPolling);
+
+  function renderClaimQrCode(claim) {
+    const qrSection = document.getElementById("offer-qr-section");
+    const qrFrame = document.getElementById("offer-qr-frame");
+    const qrUnavailable = document.getElementById("offer-qr-unavailable");
+    const redeemSection = document.getElementById("offer-redeem-section");
+    const redeemedSuccess = document.getElementById("offer-redeemed-success");
+    if (!qrSection || !qrFrame || !qrUnavailable) return;
+
+    const isConfirmedClaim = Boolean(claim && claim.claimId && claim.claimId !== "assigned" && claim.claimId !== "pending");
+    if (!isConfirmedClaim) {
+      lastRenderedQrToken = null;
+      qrFrame.innerHTML = "";
+      qrFrame.hidden = true;
+      qrUnavailable.hidden = true;
+      qrSection.hidden = true;
+      if (redeemSection) redeemSection.hidden = false;
+      if (redeemedSuccess) redeemedSuccess.hidden = true;
+      return;
+    }
+
+    if (claim.claimStatus === "claimed") {
+      stopClaimStatusPolling();
+      lastRenderedQrToken = null;
+      qrFrame.innerHTML = "";
+      qrFrame.hidden = true;
+      qrUnavailable.hidden = true;
+      qrSection.hidden = true;
+      if (redeemSection) redeemSection.hidden = true;
+      if (redeemedSuccess) redeemedSuccess.hidden = false;
+      return;
+    }
+
+    if (redeemSection) redeemSection.hidden = false;
+    if (redeemedSuccess) redeemedSuccess.hidden = true;
+    qrSection.hidden = false;
+    const token = typeof claim.qrToken === "string" ? claim.qrToken.trim() : "";
+    if (!token) {
+      console.warn("QR display unavailable: claim response did not include qrToken.");
+      lastRenderedQrToken = null;
+      qrFrame.innerHTML = "";
+      qrFrame.hidden = true;
+      qrUnavailable.hidden = false;
+      return;
+    }
+    if (typeof window.MozonQrCode !== "object" || typeof window.MozonQrCode.renderQrSvg !== "function") {
+      console.error("QR display unavailable: MozonQrCode encoder is not loaded.");
+      lastRenderedQrToken = null;
+      qrFrame.innerHTML = "";
+      qrFrame.hidden = true;
+      qrUnavailable.hidden = false;
+      return;
+    }
+
+    if (lastRenderedQrToken !== token || !qrFrame.firstElementChild) {
+      try {
+        qrFrame.innerHTML = window.MozonQrCode.renderQrSvg(token);
+        lastRenderedQrToken = token;
+      } catch (err) {
+        console.error("QR display unavailable: SVG rendering failed.", err && err.message ? err.message : "");
+        lastRenderedQrToken = null;
+        qrFrame.innerHTML = "";
+        qrFrame.hidden = true;
+        qrUnavailable.hidden = false;
+        return;
+      }
+    }
+    qrFrame.hidden = false;
+    qrUnavailable.hidden = true;
+  }
+
+  async function syncClaimFromServer(gameSessionId) {
+    if (!gameSessionId) return;
+    try {
+      const res = await fetch(`/api/offers/claim?gameSessionId=${encodeURIComponent(gameSessionId)}`, {
+        credentials: "same-origin",
+        cache: "no-store"
+      });
+      const data = res.ok ? await res.json() : null;
+      if (data && data.success && data.claim) {
+        currentClaim = data.claim;
+        try {
+          localStorage.setItem("soofi_mandi_latest_claim", JSON.stringify(data.claim));
+        } catch (_) {}
+        revealSpecialOffer(data.claim);
+      }
+    } catch (_) {}
   }
 
   function restoreSavedClaimIfActive() {
@@ -3642,6 +3807,9 @@
           currentClaim = savedClaim;
           currentGameSessionId = savedClaim.gameSessionId || null;
           revealSpecialOffer(savedClaim);
+          if (savedClaim.gameSessionId) {
+            syncClaimFromServer(savedClaim.gameSessionId);
+          }
           return true;
         }
       }

@@ -45,8 +45,8 @@ const OFFERS = [
 ];
 
 const OFFER_WEIGHTS = {
-  "offer-5-off": 95,
-  "offer-10-off": 4,
+  "offer-5-off": 98,
+  "offer-10-off": 1,
   "offer-saudi-champagne": 1
 };
 
