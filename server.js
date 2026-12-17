@@ -268,6 +268,17 @@ function getValidatedAdminPassword() {
   return envPass || "soofi_admin_2026";
 }
 
+function getValidatedScannerPasscode() {
+  const raw = process.env.SCANNER_PASSCODE || process.env.SCANNER_PASSWORD || "";
+  const envPass = raw ? String(raw).trim() : "";
+  if (isProductionServer) {
+    if (!envPass) return null;
+    if (INSECURE_DEFAULT_PASSWORDS.has(envPass) || envPass.length < 6) return null;
+    return envPass;
+  }
+  return envPass || "mozon_scan_2026";
+}
+
 // In-memory rate limiting and event deduplication
 const submissionRateMap = new Map(); // playerId -> lastSubmissionTimestamp
 const playerNameRateMap = new Map(); // playerId -> lastPlayerNameSaveTimestamp
@@ -453,6 +464,81 @@ async function getAdminSession(req) {
 async function checkAdminAuth(req) {
   const session = await getAdminSession(req);
   return session.status === "valid";
+}
+
+// -----------------------------------------------------------------------------
+// Separate QR Scanner authorization sessions (soofi_scanner_session)
+// Allows /admin/scanner staff to authorize QR preview & redemption without
+// accessing the main admin analytics dashboard or non-QR admin APIs.
+// -----------------------------------------------------------------------------
+const SCANNER_SESSION_COOKIE = "soofi_scanner_session";
+const SCANNER_SESSION_TTL_MS = 12 * 60 * 60 * 1000;
+
+function createScannerSessionToken(expiresAtMs) {
+  const secret = getConfiguredQrSecret();
+  if (!secret) return null;
+  const payload = Buffer.from(JSON.stringify({
+    typ: "scanner",
+    iat: Date.now(),
+    exp: expiresAtMs,
+    jti: crypto.randomBytes(16).toString("hex")
+  }), "utf8").toString("base64url");
+  const sig = crypto
+    .createHmac("sha256", secret)
+    .update(`scanner-session-v1:scanner1.${payload}`)
+    .digest("base64url");
+  return `scanner1.${payload}.${sig}`;
+}
+
+function verifyScannerSessionToken(rawToken) {
+  if (typeof rawToken !== "string") return { valid: false };
+  const parts = rawToken.trim().split(".");
+  if (parts.length !== 3 || parts[0] !== "scanner1") return { valid: false };
+  const [, payloadB64, sigB64] = parts;
+  if (!payloadB64 || !sigB64) return { valid: false };
+  const secret = getConfiguredQrSecret();
+  if (!secret) return { valid: false };
+  const expectedSig = crypto
+    .createHmac("sha256", secret)
+    .update(`scanner-session-v1:scanner1.${payloadB64}`)
+    .digest();
+  let actualSig;
+  try {
+    actualSig = Buffer.from(sigB64, "base64url");
+  } catch (_) {
+    return { valid: false };
+  }
+  if (actualSig.length !== expectedSig.length || !crypto.timingSafeEqual(actualSig, expectedSig)) {
+    return { valid: false };
+  }
+  let parsed;
+  try {
+    parsed = JSON.parse(Buffer.from(payloadB64, "base64url").toString("utf8"));
+  } catch (_) {
+    return { valid: false };
+  }
+  if (!parsed || parsed.typ !== "scanner" || typeof parsed.exp !== "number" || parsed.exp <= Date.now()) {
+    return { valid: false };
+  }
+  return { valid: true, expiresAt: new Date(parsed.exp).toISOString() };
+}
+
+function scannerSessionCookie(token, maxAgeSeconds, req = null) {
+  const attributes = [
+    `${SCANNER_SESSION_COOKIE}=${token}`,
+    "Path=/",
+    "HttpOnly",
+    "SameSite=Strict",
+    `Max-Age=${maxAgeSeconds}`
+  ];
+  if (isHttpsRequest(req)) attributes.push("Secure");
+  return attributes.join("; ");
+}
+
+async function checkScannerAuth(req) {
+  const rawToken = getCookieValue(req, SCANNER_SESSION_COOKIE);
+  if (!rawToken) return false;
+  return verifyScannerSessionToken(rawToken).valid;
 }
 
 const PLAYER_SESSION_COOKIE = "soofi_player_session";
@@ -964,220 +1050,6 @@ function serveAdminDashboardHtml(res) {
       th, td { padding: 10px 11px; font-size: 12px; }
       .qr-scan-open-btn { width: 100%; justify-content: center; }
     }
-
-    /* QR Scanner Modal */
-    .qr-modal-backdrop {
-      position: fixed;
-      inset: 0;
-      z-index: 9000;
-      display: none;
-      align-items: center;
-      justify-content: center;
-      padding: 16px;
-      background: rgba(20, 0, 2, 0.78);
-      backdrop-filter: blur(4px);
-      overflow-y: auto;
-    }
-    .qr-modal-backdrop.is-open { display: flex; }
-    .qr-modal-card {
-      width: min(100%, 460px);
-      background: var(--surface-card);
-      border: 1px solid var(--border-gold);
-      border-top: 4px solid var(--gold-500);
-      border-radius: 20px;
-      padding: 22px 20px;
-      box-shadow: 0 24px 60px rgba(0, 0, 0, 0.6);
-      color: var(--cream-50);
-    }
-    .qr-modal-header {
-      display: flex;
-      align-items: center;
-      justify-content: space-between;
-      gap: 12px;
-      margin-bottom: 14px;
-    }
-    .qr-modal-title {
-      font-family: var(--font-display);
-      font-size: 18px;
-      font-weight: 700;
-      color: var(--gold-500);
-    }
-    .qr-close-btn {
-      width: 34px;
-      height: 34px;
-      border-radius: 50%;
-      border: 1px solid var(--border-gold);
-      background: var(--surface-inner);
-      color: var(--cream-50);
-      font-size: 16px;
-      cursor: pointer;
-      display: inline-flex;
-      align-items: center;
-      justify-content: center;
-    }
-    .qr-close-btn:hover { border-color: var(--gold-500); color: var(--gold-500); }
-    .qr-camera-box {
-      position: relative;
-      width: 100%;
-      aspect-ratio: 4 / 3;
-      border-radius: 14px;
-      overflow: hidden;
-      background: #1a0002;
-      border: 1px solid var(--border-gold);
-      margin-bottom: 12px;
-      display: flex;
-      align-items: center;
-      justify-content: center;
-    }
-    .qr-camera-box[hidden] { display: none; }
-    #qr-video {
-      width: 100%;
-      height: 100%;
-      object-fit: cover;
-      display: block;
-    }
-    .qr-reticle {
-      position: absolute;
-      width: 58%;
-      aspect-ratio: 1 / 1;
-      border: 2px solid rgba(246, 237, 8, 0.8);
-      border-radius: 14px;
-      box-shadow: 0 0 0 9999px rgba(0, 0, 0, 0.28);
-      pointer-events: none;
-    }
-    .qr-scanner-status {
-      font-size: 12.5px;
-      line-height: 1.45;
-      padding: 9px 12px;
-      border-radius: 10px;
-      background: var(--surface-inner);
-      border: 1px solid var(--chip-line);
-      color: var(--text-muted);
-      margin-bottom: 12px;
-    }
-    .qr-scanner-status.is-error { color: var(--danger); border-color: rgba(255, 138, 128, 0.45); }
-    .qr-scanner-status.is-success { color: var(--success); border-color: rgba(91, 208, 143, 0.45); }
-    [data-popup-key="qr-redeem-confirm"] .sm-popup {
-      background: var(--surface-card);
-      color: var(--cream-50);
-      padding: 32px clamp(20px, 5vw, 32px);
-      border-radius: 22px;
-      max-width: 410px;
-      width: 100%;
-      text-align: center;
-      box-shadow: 0 20px 50px rgba(0, 0, 0, 0.45);
-      border: 1px solid var(--border-gold);
-      border-top: 5px solid var(--gold-600);
-    }
-    [data-popup-key="qr-redeem-confirm"] .sm-popup-icon {
-      background: rgba(246, 237, 8, 0.12);
-      color: var(--gold-500);
-      border: 1px solid var(--border-gold);
-    }
-    [data-popup-key="qr-redeem-confirm"] .sm-popup-title {
-      font-family: var(--font-display);
-      font-size: 22px;
-      font-weight: 700;
-      color: var(--gold-500);
-      margin-bottom: 10px;
-    }
-    [data-popup-key="qr-redeem-confirm"] .sm-popup-message {
-      font-family: var(--sans);
-      font-size: 13.5px;
-      color: var(--cream-50);
-      line-height: 1.55;
-      white-space: pre-line;
-      margin-bottom: 22px;
-    }
-    [data-popup-key="qr-redeem-confirm"] .sm-popup-actions {
-      gap: 10px;
-    }
-    [data-popup-key="qr-redeem-confirm"] .sm-popup-btn.is-primary {
-      background: var(--gold-500);
-      color: var(--brown-900);
-      border: 1px solid rgba(212, 168, 42, 0.75);
-      box-shadow: none;
-      outline: none;
-      border-radius: 999px;
-      font-family: var(--font-display);
-      font-weight: 700;
-      font-size: 13.5px;
-      letter-spacing: 0.08em;
-      min-height: 46px;
-    }
-    [data-popup-key="qr-redeem-confirm"] .sm-popup-btn.is-primary:hover {
-      background: #fff238;
-      box-shadow: none;
-    }
-    [data-popup-key="qr-redeem-confirm"] .sm-popup-btn.is-primary:focus-visible {
-      outline: 2px solid var(--gold-500);
-      outline-offset: 2px;
-      box-shadow: none;
-    }
-    [data-popup-key="qr-redeem-confirm"] .sm-popup-btn.is-secondary {
-      background: var(--surface-inner);
-      color: var(--cream-50);
-      border: 1px solid var(--border-gold);
-      border-radius: 999px;
-      font-family: var(--font-display);
-      font-weight: 700;
-      font-size: 13px;
-      letter-spacing: 0.08em;
-      min-height: 46px;
-    }
-    [data-popup-key="qr-redeem-confirm"] .sm-popup-btn.is-secondary:hover {
-      border-color: var(--gold-500);
-    }
-    [data-popup-key="qr-redeem-confirm"] .sm-popup-close {
-      color: var(--text-muted);
-    }
-    .qr-manual-form {
-      display: flex;
-      gap: 8px;
-      flex-wrap: wrap;
-      margin-bottom: 14px;
-    }
-    .qr-manual-input {
-      flex: 1 1 200px;
-      min-width: 0;
-      min-height: 40px;
-      padding: 8px 12px;
-      border-radius: 10px;
-      background: var(--surface-inner);
-      border: 1px solid var(--border-gold);
-      color: var(--cream-50);
-      font-family: var(--sans);
-      font-size: 12.5px;
-      outline: none;
-    }
-    .qr-manual-input:focus { border-color: var(--gold-500); }
-    .qr-preview-card {
-      padding: 14px;
-      border-radius: 14px;
-      background: var(--surface-inner);
-      border: 1px solid var(--border-gold);
-    }
-    .qr-preview-card[hidden] { display: none; }
-    .qr-preview-row {
-      display: flex;
-      justify-content: space-between;
-      align-items: baseline;
-      gap: 10px;
-      padding: 5px 0;
-      font-size: 12.5px;
-      border-bottom: 1px solid rgba(212, 168, 42, 0.14);
-    }
-    .qr-preview-row:last-of-type { border-bottom: none; }
-    .qr-preview-label { color: var(--text-muted); font-weight: 600; }
-    .qr-preview-val { color: var(--cream-50); font-weight: 700; text-align: right; }
-    .qr-preview-offer { color: var(--gold-500); font-size: 14px; }
-    .qr-preview-actions {
-      display: flex;
-      gap: 8px;
-      flex-wrap: wrap;
-      margin-top: 14px;
-    }
-    .qr-preview-actions .btn { flex: 1 1 140px; justify-content: center; min-height: 40px; }
   </style>
 </head>
 <body>
@@ -1276,21 +1148,6 @@ function serveAdminDashboardHtml(res) {
       <!-- Privacy & Retention Notice -->
       <div class="privacy-notice">
         <strong>Privacy &amp; Security Notice:</strong> All metrics and events recorded use pseudonymous, first-party browser identifiers. Customer offer claim information is stored in verified database storage solely for MOZON offer fulfillment.
-      </div>
-    </div>
-
-    <!-- QR Scanner Modal -->
-    <div id="qr-scanner-modal" class="qr-modal-backdrop" role="dialog" aria-modal="true" aria-labelledby="qr-modal-title" hidden>
-      <div class="qr-modal-card">
-        <div class="qr-modal-header">
-          <h3 class="qr-modal-title" id="qr-modal-title">Scan Customer Offer QR</h3>
-          <button type="button" id="close-qr-scanner-btn" class="qr-close-btn" aria-label="Close QR scanner">✕</button>
-        </div>
-        <div class="qr-camera-box" id="qr-camera-box">
-          <video id="qr-video" playsinline muted autoplay></video>
-          <div class="qr-reticle" aria-hidden="true"></div>
-        </div>
-        <div class="qr-scanner-status" id="qr-scanner-status" role="status" aria-live="polite">Point the camera at the customer's offer QR code.</div>
       </div>
     </div>
 
@@ -1500,8 +1357,7 @@ function serveAdminDashboardHtml(res) {
           const when = c.claimedAt ? new Date(c.claimedAt).toLocaleString() : "";
           statusCell = \`<span class="badge-event status-claimed">Claimed</span><span class="offer-sub">\${when ? "Claimed on " + escapeHtml(when) : "Already claimed"}</span>\`;
         } else {
-          statusCell = \`<span class="badge-event status-unclaimed">Unclaimed</span><span class="offer-sub">\${c.unlockedInGame ? "Offer unlocked in game" : "Eligible"}</span>
-            <div class="claim-actions"><button type="button" class="claim-btn qr-row-scan-btn" data-scan-customer="\${cid}">📷 SCAN QR</button></div>\`;
+          statusCell = \`<span class="badge-event status-unclaimed">Unclaimed</span><span class="offer-sub">\${c.unlockedInGame ? "Offer unlocked in game" : "Eligible"}</span>\`;
         }
         return \`<tr>
           <td style="white-space: nowrap;"><strong>\${escapeHtml(c.mobileNumber)}</strong></td>
@@ -1621,12 +1477,6 @@ function serveAdminDashboardHtml(res) {
       }
     }
 
-    document.getElementById("customer-offers-tbody").addEventListener("click", (event) => {
-      const scanBtn = event.target.closest("[data-scan-customer]");
-      if (scanBtn && !scanBtn.disabled) {
-        openQrScannerForCustomer(scanBtn.getAttribute("data-scan-customer"));
-      }
-    });
     document.getElementById("offer-search-input").addEventListener("input", () => {
       document.getElementById("offer-notice").textContent = "";
       window.clearTimeout(offerSearchTimer);
@@ -1670,15 +1520,435 @@ function serveAdminDashboardHtml(res) {
       }[m]));
     }
 
-    // -----------------------------------------------------------------------
-    // QR Scanner & Redemption UI (uses POST /api/admin/offers/qr/preview & /redeem)
-    // -----------------------------------------------------------------------
-    const closeQrScannerBtn = document.getElementById("close-qr-scanner-btn");
-    const qrScannerModal = document.getElementById("qr-scanner-modal");
-    const qrModalTitle = document.getElementById("qr-modal-title");
+    checkAuth();
+  </script>
+</body>
+</html>`;
+
+  res.writeHead(200, {
+    "Content-Type": "text/html; charset=utf-8",
+    "X-Content-Type-Options": "nosniff"
+  });
+  res.end(adminHtml);
+}
+
+// Serve Private Admin QR Scanner HTML (/admin/scanner)
+function serveAdminScannerHtml(res) {
+  const scannerHtml = `<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>QR Scanner — MOZON Admin</title>
+  <link rel="icon" type="image/png" href="/assets/images/branding/mozon_fav.png">
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&family=Work+Sans:wght@600;700;800&display=swap" rel="stylesheet">
+  <style>
+    :root {
+      --stage-center: #6d0306;
+      --stage-edge: #440103;
+      --mozon-red: #5c0204;
+      --gold-500: #F6ED08;
+      --gold-600: #D4A82A;
+      --cream-50: #FFFDF5;
+      --brown-900: #5c0204;
+      --text-muted: rgba(255, 253, 245, 0.74);
+      --chip-line: rgba(212, 168, 42, 0.34);
+      --border-gold: rgba(212, 168, 42, 0.48);
+      --surface-card: #560204;
+      --surface-inner: #3f0103;
+      --danger: #ff8a80;
+      --success: #5bd08f;
+      --font-display: "Work Sans", sans-serif;
+      --sans: "Inter", sans-serif;
+    }
+    * { box-sizing: border-box; margin: 0; padding: 0; }
+    body {
+      font-family: var(--sans);
+      background: radial-gradient(circle at center, var(--stage-center) 0%, var(--stage-edge) 100%);
+      color: var(--cream-50);
+      min-height: 100vh;
+      line-height: 1.5;
+    }
+    .container {
+      max-width: 720px;
+      margin: 0 auto;
+      padding: clamp(16px, 3vw, 26px) clamp(14px, 3vw, 22px) 48px;
+    }
+    .header {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      flex-wrap: wrap;
+      gap: 14px;
+      padding-bottom: 18px;
+      border-bottom: 1px solid var(--border-gold);
+      margin-bottom: 24px;
+    }
+    .header-left { display: flex; align-items: center; gap: 14px; min-width: 0; }
+    .brand-logo { height: 42px; width: auto; flex-shrink: 0; }
+    .title-wrap h1 {
+      font-family: var(--font-display);
+      font-size: clamp(19px, 3vw, 23px);
+      font-weight: 800;
+      color: var(--gold-500);
+      letter-spacing: -0.02em;
+    }
+    .title-wrap p { font-size: 13px; color: var(--text-muted); }
+    .header-actions { display: flex; gap: 10px; align-items: center; flex-wrap: wrap; }
+    .btn {
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      gap: 6px;
+      min-height: 40px;
+      padding: 8px 16px;
+      border-radius: 999px;
+      font-family: var(--font-display);
+      font-size: 13px;
+      font-weight: 700;
+      cursor: pointer;
+      text-decoration: none;
+      border: 1px solid var(--border-gold);
+      background: var(--surface-card);
+      color: var(--cream-50);
+      transition: border-color 0.16s ease, background-color 0.16s ease;
+    }
+    .btn:hover { border-color: var(--gold-500); color: var(--gold-500); }
+    .btn-primary {
+      background: var(--gold-500);
+      color: var(--brown-900);
+      border-color: rgba(212, 168, 42, 0.75);
+    }
+    .btn-primary:hover { background: #fff238; color: var(--brown-900); }
+    .scanner-card {
+      background: var(--surface-card);
+      border: 1px solid var(--border-gold);
+      border-top: 5px solid var(--gold-600);
+      border-radius: 22px;
+      padding: clamp(18px, 4vw, 28px);
+      box-shadow: 0 20px 50px rgba(0, 0, 0, 0.45);
+    }
+    .scanner-card-header {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      flex-wrap: wrap;
+      gap: 10px;
+      margin-bottom: 14px;
+    }
+    .scanner-title {
+      font-family: var(--font-display);
+      font-size: 20px;
+      font-weight: 700;
+      color: var(--gold-500);
+    }
+    .selected-customer-banner {
+      padding: 10px 14px;
+      border-radius: 12px;
+      background: var(--surface-inner);
+      border: 1px solid var(--border-gold);
+      font-size: 13px;
+      color: var(--cream-50);
+      margin-bottom: 14px;
+    }
+    .selected-customer-banner[hidden] { display: none; }
+    .selected-customer-banner strong { color: var(--gold-500); }
+    .qr-camera-box {
+      position: relative;
+      width: 100%;
+      max-width: 460px;
+      margin: 0 auto 14px;
+      aspect-ratio: 4 / 3;
+      border-radius: 14px;
+      overflow: hidden;
+      background: #1a0002;
+      border: 1px solid var(--border-gold);
+      display: flex;
+      align-items: center;
+      justify-content: center;
+    }
+    .qr-camera-box[hidden] { display: none; }
+    #qr-video { width: 100%; height: 100%; object-fit: cover; display: block; }
+    .qr-reticle {
+      position: absolute;
+      width: 58%;
+      aspect-ratio: 1 / 1;
+      border: 2px solid rgba(246, 237, 8, 0.8);
+      border-radius: 14px;
+      box-shadow: 0 0 0 9999px rgba(0, 0, 0, 0.28);
+      pointer-events: none;
+    }
+    .qr-scanner-status {
+      font-size: 13px;
+      line-height: 1.45;
+      padding: 10px 14px;
+      border-radius: 10px;
+      background: var(--surface-inner);
+      border: 1px solid var(--chip-line);
+      color: var(--text-muted);
+      margin-bottom: 14px;
+    }
+    .qr-scanner-status.is-error { color: var(--danger); border-color: rgba(255, 138, 128, 0.45); }
+    .qr-scanner-status.is-success { color: var(--success); border-color: rgba(91, 208, 143, 0.45); }
+    .qr-preview-card {
+      padding: 16px;
+      border-radius: 14px;
+      background: var(--surface-inner);
+      border: 1px solid var(--border-gold);
+      margin-bottom: 14px;
+    }
+    .qr-preview-card[hidden] { display: none; }
+    .qr-preview-heading {
+      font-family: var(--font-display);
+      font-size: 13px;
+      font-weight: 700;
+      letter-spacing: 0.08em;
+      text-transform: uppercase;
+      color: var(--gold-500);
+      margin-bottom: 8px;
+    }
+    .qr-preview-row {
+      display: flex;
+      justify-content: space-between;
+      align-items: baseline;
+      gap: 10px;
+      padding: 6px 0;
+      font-size: 13px;
+      border-bottom: 1px solid rgba(212, 168, 42, 0.14);
+    }
+    .qr-preview-row:last-of-type { border-bottom: none; }
+    .qr-preview-label { color: var(--text-muted); font-weight: 600; }
+    .qr-preview-val { color: var(--cream-50); font-weight: 700; text-align: right; }
+    .qr-preview-offer { color: var(--gold-500); font-size: 14.5px; }
+    .scanner-actions {
+      display: flex;
+      gap: 10px;
+      flex-wrap: wrap;
+      justify-content: space-between;
+      align-items: center;
+    }
+    .scanner-auth-card {
+      max-width: 420px;
+      margin: 12px auto 0;
+      padding: 26px clamp(18px, 4vw, 28px);
+      border-radius: 22px;
+      background: var(--surface-card);
+      border: 1px solid var(--border-gold);
+      border-top: 5px solid var(--gold-600);
+      box-shadow: 0 20px 50px rgba(0, 0, 0, 0.45);
+      text-align: center;
+    }
+    .scanner-auth-card[hidden], #scanner-live-section[hidden] { display: none; }
+    .scanner-auth-card h2 {
+      font-family: var(--font-display);
+      font-size: 21px;
+      font-weight: 700;
+      color: var(--gold-500);
+      margin-bottom: 18px;
+    }
+    .scanner-auth-card p {
+      font-size: 13px;
+      color: var(--text-muted);
+      margin-bottom: 18px;
+      line-height: 1.5;
+    }
+    .scanner-pass-input {
+      width: 100%;
+      min-height: 46px;
+      padding: 11px 14px;
+      border-radius: 12px;
+      background: var(--surface-inner);
+      border: 1px solid var(--border-gold);
+      font-family: var(--sans);
+      font-size: 14px;
+      color: var(--cream-50);
+      outline: none;
+      margin-bottom: 14px;
+    }
+    .scanner-pass-input:focus {
+      border-color: var(--gold-500);
+      box-shadow: 0 0 0 3px rgba(246, 237, 8, 0.2);
+    }
+    .scanner-unlock-btn {
+      width: 100%;
+      min-height: 46px;
+      border-radius: 999px;
+      background: var(--gold-500);
+      color: var(--brown-900);
+      border: 1px solid rgba(212, 168, 42, 0.75);
+      font-family: var(--font-display);
+      font-weight: 700;
+      font-size: 13.5px;
+      letter-spacing: 0.08em;
+      cursor: pointer;
+    }
+    .scanner-unlock-btn:hover { background: #fff238; }
+    .scanner-auth-error {
+      color: var(--danger);
+      font-size: 12.5px;
+      margin-top: 10px;
+      min-height: 18px;
+    }
+    .admin-footer {
+      margin-top: 28px;
+      text-align: center;
+      font-size: 11.5px;
+      letter-spacing: 0.12em;
+      color: var(--text-muted);
+    }
+    [data-popup-key="qr-redeem-confirm"] .sm-popup {
+      background: var(--surface-card);
+      color: var(--cream-50);
+      padding: 32px clamp(20px, 5vw, 32px);
+      border-radius: 22px;
+      max-width: 410px;
+      width: 100%;
+      text-align: center;
+      box-shadow: 0 20px 50px rgba(0, 0, 0, 0.45);
+      border: 1px solid var(--border-gold);
+      border-top: 5px solid var(--gold-600);
+    }
+    [data-popup-key="qr-redeem-confirm"] .sm-popup-icon {
+      background: rgba(246, 237, 8, 0.12);
+      color: var(--gold-500);
+      border: 1px solid var(--border-gold);
+    }
+    [data-popup-key="qr-redeem-confirm"] .sm-popup-title {
+      font-family: var(--font-display);
+      font-size: 22px;
+      font-weight: 700;
+      color: var(--gold-500);
+      margin-bottom: 10px;
+    }
+    [data-popup-key="qr-redeem-confirm"] .sm-popup-message {
+      font-family: var(--sans);
+      font-size: 13.5px;
+      color: var(--cream-50);
+      line-height: 1.55;
+      white-space: pre-line;
+      margin-bottom: 22px;
+    }
+    [data-popup-key="qr-redeem-confirm"] .sm-popup-actions { gap: 10px; }
+    [data-popup-key="qr-redeem-confirm"] .sm-popup-btn.is-primary {
+      background: var(--gold-500);
+      color: var(--brown-900);
+      border: 1px solid rgba(212, 168, 42, 0.75);
+      box-shadow: none;
+      outline: none;
+      border-radius: 999px;
+      font-family: var(--font-display);
+      font-weight: 700;
+      font-size: 13.5px;
+      letter-spacing: 0.08em;
+      min-height: 46px;
+    }
+    [data-popup-key="qr-redeem-confirm"] .sm-popup-btn.is-primary:hover {
+      background: #fff238;
+      box-shadow: none;
+    }
+    [data-popup-key="qr-redeem-confirm"] .sm-popup-btn.is-primary:focus-visible {
+      outline: 2px solid var(--gold-500);
+      outline-offset: 2px;
+      box-shadow: none;
+    }
+    [data-popup-key="qr-redeem-confirm"] .sm-popup-btn.is-secondary {
+      background: var(--surface-inner);
+      color: var(--cream-50);
+      border: 1px solid var(--border-gold);
+      border-radius: 999px;
+      font-family: var(--font-display);
+      font-weight: 700;
+      font-size: 13px;
+      letter-spacing: 0.08em;
+      min-height: 46px;
+    }
+    [data-popup-key="qr-redeem-confirm"] .sm-popup-btn.is-secondary:hover { border-color: var(--gold-500); }
+    [data-popup-key="qr-redeem-confirm"] .sm-popup-close { color: var(--text-muted); }
+  </style>
+</head>
+<body>
+  <div class="container">
+    <header class="header">
+      <div class="header-left">
+        <img src="/assets/images/branding/mozon_logo_wh.png" alt="MOZON Logo" class="brand-logo">
+        <div class="title-wrap">
+          <h1>MOZON QR Scanner</h1>
+          <p>Bucket Catch The Broast · Offer Redemption</p>
+        </div>
+      </div>
+      <div class="header-actions">
+        <a href="/admin/game-analytics" class="btn">← Back to Dashboard</a>
+      </div>
+    </header>
+
+    <section id="scanner-auth-card" class="scanner-auth-card" hidden>
+      <h2>Scanner Authorization</h2>
+      <input type="password" id="scanner-pass-input" class="scanner-pass-input" placeholder="Enter scanner passcode..." autocomplete="current-password">
+      <button type="button" id="scanner-unlock-btn" class="scanner-unlock-btn">UNLOCK SCANNER</button>
+      <div id="scanner-auth-error" class="scanner-auth-error" role="alert"></div>
+    </section>
+
+    <main id="scanner-live-section" class="scanner-card" hidden>
+      <div class="scanner-card-header">
+        <h2 class="scanner-title" id="qr-scanner-title">Scan Customer Offer QR</h2>
+      </div>
+      <div id="selected-customer-banner" class="selected-customer-banner" hidden></div>
+      <div class="qr-camera-box" id="qr-camera-box">
+        <video id="qr-video" playsinline muted autoplay></video>
+        <div class="qr-reticle" aria-hidden="true"></div>
+      </div>
+      <div class="qr-scanner-status" id="qr-scanner-status" role="status" aria-live="polite">Initializing camera and Honeywell USB QR scanner…</div>
+      <div id="qr-preview-card" class="qr-preview-card" hidden>
+        <div class="qr-preview-heading">Customer &amp; Offer Details</div>
+        <div class="qr-preview-row"><span class="qr-preview-label">Customer</span><span class="qr-preview-val" id="preview-customer-name">-</span></div>
+        <div class="qr-preview-row"><span class="qr-preview-label">Mobile</span><span class="qr-preview-val" id="preview-customer-mobile">-</span></div>
+        <div class="qr-preview-row"><span class="qr-preview-label">Offer</span><span class="qr-preview-val qr-preview-offer" id="preview-offer-title">-</span></div>
+        <div class="qr-preview-row"><span class="qr-preview-label">Status</span><span class="qr-preview-val" id="preview-claim-status">-</span></div>
+        <div class="qr-preview-row"><span class="qr-preview-label">Date</span><span class="qr-preview-val" id="preview-claim-date">-</span></div>
+      </div>
+      <div class="scanner-actions">
+        <button type="button" id="restart-scanner-btn" class="btn btn-primary">Restart Camera</button>
+        <a href="/admin/game-analytics" class="btn">Return to Customer List</a>
+      </div>
+    </main>
+
+    <footer class="admin-footer">
+      MOZON · GROUP OF RESTAURANTS · BUCKET CATCH THE BROAST
+    </footer>
+  </div>
+
+  <script src="/popup.js"></script>
+  <script>
     const qrCameraBox = document.getElementById("qr-camera-box");
     const qrVideo = document.getElementById("qr-video");
     const qrScannerStatus = document.getElementById("qr-scanner-status");
+    const qrScannerTitle = document.getElementById("qr-scanner-title");
+    const selectedCustomerBanner = document.getElementById("selected-customer-banner");
+    const qrPreviewCard = document.getElementById("qr-preview-card");
+    const previewCustomerName = document.getElementById("preview-customer-name");
+    const previewCustomerMobile = document.getElementById("preview-customer-mobile");
+    const previewOfferTitle = document.getElementById("preview-offer-title");
+    const previewClaimStatus = document.getElementById("preview-claim-status");
+    const previewClaimDate = document.getElementById("preview-claim-date");
+    const restartScannerBtn = document.getElementById("restart-scanner-btn");
+    const scannerAuthCard = document.getElementById("scanner-auth-card");
+    const scannerLiveSection = document.getElementById("scanner-live-section");
+    const scannerPassInput = document.getElementById("scanner-pass-input");
+    const scannerUnlockBtn = document.getElementById("scanner-unlock-btn");
+    const scannerAuthError = document.getElementById("scanner-auth-error");
+    let scannerAuthorized = false;
+
+    const urlParams = new URLSearchParams(window.location.search || "");
+    const paramCustomerId = urlParams.get("customerId");
+    const paramClaimId = urlParams.get("claimId");
+    const selectedQrCustomer = paramCustomerId
+      ? {
+          customerId: /^\\d+$/.test(paramCustomerId) ? Number(paramCustomerId) : paramCustomerId,
+          claimId: paramClaimId ? (/^\\d+$/.test(paramClaimId) ? Number(paramClaimId) : paramClaimId) : null
+        }
+      : null;
 
     let qrMediaStream = null;
     let qrScanLoopTimer = null;
@@ -1686,7 +1956,6 @@ function serveAdminDashboardHtml(res) {
     let qrScanInFlight = false;
     let lastScannedQrToken = "";
     let isRedeemingQr = false;
-    let selectedQrCustomer = null;
     let usbScanBuffer = "";
     let usbScanLastKeyTime = 0;
     let usbScanTimer = null;
@@ -1709,6 +1978,32 @@ function serveAdminDashboardHtml(res) {
       qrScannerStatus.className = "qr-scanner-status" + (tone ? " is-" + tone : "");
     }
 
+    async function adminFetch(url, options = {}) {
+      const res = await fetch(url, { ...options, credentials: "same-origin" });
+      if (res.status === 401) {
+        stopQrCamera();
+        showScannerAuth("Scanner authorization required. Enter the scanner passcode to continue.");
+        throw new Error("unauthorized");
+      }
+      return res;
+    }
+
+    function showScannerAuth(errorMsg = "") {
+      scannerAuthorized = false;
+      stopQrCamera();
+      resetUsbScannerBuffer();
+      if (scannerLiveSection) scannerLiveSection.hidden = true;
+      if (scannerAuthCard) scannerAuthCard.hidden = false;
+      if (scannerAuthError) scannerAuthError.textContent = errorMsg || "";
+    }
+
+    function showScannerLive() {
+      scannerAuthorized = true;
+      if (scannerAuthCard) scannerAuthCard.hidden = true;
+      if (scannerAuthError) scannerAuthError.textContent = "";
+      if (scannerLiveSection) scannerLiveSection.hidden = false;
+    }
+
     function stopQrCamera() {
       if (qrScanLoopTimer) {
         window.clearTimeout(qrScanLoopTimer);
@@ -1724,6 +2019,21 @@ function serveAdminDashboardHtml(res) {
         } catch (_) {}
         qrMediaStream = null;
       }
+    }
+
+    function renderQrPreviewDetails(claim) {
+      if (!qrPreviewCard || !claim) return;
+      const customerName = claim.customerName || "Customer";
+      const offerTitle = claim.offerTitle || (claim.offer && (claim.offer.highlight || claim.offer.title)) || "-";
+      const statusText = claim.claimStatus === "claimed" ? "CLAIMED" : "UNCLAIMED";
+      const rawDate = claim.redeemedAt || claim.claimedAt || claim.createdAt;
+      const dateStr = rawDate ? new Date(rawDate).toLocaleString() : "-";
+      if (previewCustomerName) previewCustomerName.textContent = customerName;
+      if (previewCustomerMobile) previewCustomerMobile.textContent = claim.mobileNumber || "-";
+      if (previewOfferTitle) previewOfferTitle.textContent = offerTitle;
+      if (previewClaimStatus) previewClaimStatus.textContent = statusText;
+      if (previewClaimDate) previewClaimDate.textContent = dateStr;
+      qrPreviewCard.hidden = false;
     }
 
     function formatQrClaimDetails(c, statusLabel) {
@@ -1783,7 +2093,7 @@ function serveAdminDashboardHtml(res) {
           })
         : window.confirm("Confirm redemption for " + customerName + " (" + offerTitle + ")?");
       if (!confirmed) {
-        setQrStatus("Redemption cancelled. Close or re-open scanner to scan again.");
+        setQrStatus("Redemption cancelled. Click Restart Camera or scan again with your USB scanner.");
         return;
       }
 
@@ -1807,19 +2117,16 @@ function serveAdminDashboardHtml(res) {
           setQrStatus((data && data.message) || "Redemption failed. Please try again.", "error");
           return;
         }
-        closeQrScannerModal();
-        loadCustomerOffers();
-        loadOverview();
+        renderQrPreviewDetails(data.claim);
         if (data.alreadyRedeemed) {
+          setQrStatus("This offer has already been redeemed.", "error");
           await showQrAlreadyRedeemedPopup(data.claim);
         } else {
+          setQrStatus("Offer successfully redeemed!", "success");
           await showQrSuccessPopup(data.claim);
         }
       } catch (err) {
-        if (err && err.message === "unauthorized") {
-          closeQrScannerModal();
-          return;
-        }
+        if (err && err.message === "unauthorized") return;
         setQrStatus("Network error while redeeming offer. Please try again.", "error");
       } finally {
         isRedeemingQr = false;
@@ -1832,6 +2139,7 @@ function serveAdminDashboardHtml(res) {
       qrScanInFlight = true;
       lastScannedQrToken = cleanToken;
       stopQrCamera();
+      resetUsbScannerBuffer();
       setQrStatus("Verifying QR code with server…");
 
       try {
@@ -1852,6 +2160,7 @@ function serveAdminDashboardHtml(res) {
           setQrStatus((data && data.message) || "Invalid or unrecognized QR code.", "error");
           return;
         }
+        renderQrPreviewDetails(data.claim);
         if (selectedQrCustomer && data.claim.customerId && data.claim.customerId !== selectedQrCustomer.customerId) {
           setQrStatus("This QR code belongs to a different customer.", "error");
           return;
@@ -1861,16 +2170,14 @@ function serveAdminDashboardHtml(res) {
           return;
         }
         if (data.alreadyRedeemed || data.claim.claimStatus === "claimed") {
-          closeQrScannerModal();
+          setQrStatus("This offer has already been redeemed.", "error");
           await showQrAlreadyRedeemedPopup(data.claim);
           return;
         }
+        setQrStatus("Customer & offer verified. Confirm redemption below.");
         await confirmAndRedeemQrToken(cleanToken, data.claim);
       } catch (err) {
-        if (err && err.message === "unauthorized") {
-          closeQrScannerModal();
-          return;
-        }
+        if (err && err.message === "unauthorized") return;
         setQrStatus("Network error while verifying QR code. Please try again.", "error");
       } finally {
         qrScanInFlight = false;
@@ -1882,7 +2189,7 @@ function serveAdminDashboardHtml(res) {
       lastScannedQrToken = "";
       if (window.isSecureContext === false) {
         if (qrCameraBox) qrCameraBox.hidden = true;
-        setQrStatus("Camera scanning requires a secure HTTPS connection. Open this dashboard using its HTTPS address, or use a wired USB QR scanner.");
+        setQrStatus("Camera scanning requires a secure HTTPS connection. Open this page using its HTTPS address, or use a wired USB QR scanner.");
         return;
       }
       if (!navigator.mediaDevices || typeof navigator.mediaDevices.getUserMedia !== "function") {
@@ -1910,16 +2217,12 @@ function serveAdminDashboardHtml(res) {
           video: { facingMode: { ideal: "environment" } },
           audio: false
         });
-        if (!qrScannerModal.classList.contains("is-open")) {
-          stopQrCamera();
-          return;
-        }
         qrVideo.srcObject = qrMediaStream;
         await qrVideo.play();
         setQrStatus("Point the camera at the customer's offer QR code, or scan with a wired USB QR scanner.");
 
         const tick = async () => {
-          if (!qrScannerModal.classList.contains("is-open") || !qrMediaStream) return;
+          if (!qrMediaStream) return;
           if (!qrScanInFlight && qrVideo.readyState >= 2) {
             try {
               const codes = await qrBarcodeDetector.detect(qrVideo);
@@ -1940,7 +2243,7 @@ function serveAdminDashboardHtml(res) {
         if (qrCameraBox) qrCameraBox.hidden = true;
         const errName = err && err.name ? err.name : "";
         if (errName === "SecurityError" || window.isSecureContext === false) {
-          setQrStatus("Camera scanning requires a secure HTTPS connection. Open this dashboard using its HTTPS address, or use a wired USB QR scanner.");
+          setQrStatus("Camera scanning requires a secure HTTPS connection. Open this page using its HTTPS address, or use a wired USB QR scanner.");
         } else if (errName === "NotAllowedError" || errName === "PermissionDeniedError") {
           setQrStatus("Camera permission was denied. Allow camera access or use a wired USB QR scanner.");
         } else if (errName === "NotFoundError" || errName === "DevicesNotFoundError" || errName === "OverconstrainedError") {
@@ -1952,7 +2255,7 @@ function serveAdminDashboardHtml(res) {
     }
 
     function handleUsbScannerKeydown(e) {
-      if (!qrScannerModal || !qrScannerModal.classList.contains("is-open")) return;
+      if (!scannerAuthorized) return;
       if (qrScanInFlight || isRedeemingQr) return;
       if (e.ctrlKey || e.metaKey || e.altKey) return;
       const activeTag = document.activeElement && document.activeElement.tagName ? document.activeElement.tagName.toUpperCase() : "";
@@ -1988,63 +2291,103 @@ function serveAdminDashboardHtml(res) {
       }
     }
 
-    function openQrScannerForCustomer(customerId) {
-      if (!qrScannerModal) return;
-      const customer = customerOffers.find((c) => c.customerId === customerId);
-      if (!customer || customer.claimed) return;
-      resetUsbScannerBuffer();
-      selectedQrCustomer = {
-        customerId: customer.customerId,
-        claimId: customer.claimId || null,
-        label: (customer.name ? customer.name + " · " : "") + customer.mobileNumber
-      };
-      if (qrModalTitle) {
-        qrModalTitle.textContent = "Scan QR · " + (customer.name || customer.mobileNumber);
-      }
-      qrScannerModal.hidden = false;
-      qrScannerModal.classList.add("is-open");
-      startQrCamera();
+    async function loadSelectedCustomerContext(hasAdminSession = false) {
+      if (!selectedQrCustomer || !selectedCustomerBanner) return;
+      selectedCustomerBanner.hidden = false;
+      selectedCustomerBanner.innerHTML = "<strong>Selected Customer:</strong> ID #" + String(selectedQrCustomer.customerId) + (selectedQrCustomer.claimId ? " · Claim #" + String(selectedQrCustomer.claimId) : "");
+      if (!hasAdminSession) return;
+      try {
+        const res = await fetch("/api/admin/offers/customers", { credentials: "same-origin" });
+        const data = await res.json();
+        if (!res.ok || !data.success || !Array.isArray(data.customers)) return;
+        const match = data.customers.find((c) => c.customerId === selectedQrCustomer.customerId);
+        if (!match) return;
+        const label = (match.name ? match.name + " · " : "") + (match.mobileNumber || "");
+        const offerTitle = match.offer && (match.offer.highlight || match.offer.title) ? " · " + (match.offer.highlight || match.offer.title) : "";
+        if (qrScannerTitle) qrScannerTitle.textContent = "Scan QR · " + (match.name || match.mobileNumber || "Customer");
+        selectedCustomerBanner.innerHTML = "";
+        const strong = document.createElement("strong");
+        strong.textContent = "Selected Customer: ";
+        selectedCustomerBanner.appendChild(strong);
+        selectedCustomerBanner.appendChild(document.createTextNode(label + offerTitle));
+      } catch (_) {}
     }
 
-    function closeQrScannerModal() {
-      stopQrCamera();
-      resetUsbScannerBuffer();
-      selectedQrCustomer = null;
-      if (qrModalTitle) qrModalTitle.textContent = "Scan Customer Offer QR";
-      if (!qrScannerModal) return;
-      qrScannerModal.classList.remove("is-open");
-      qrScannerModal.hidden = true;
-    }
-
-    if (closeQrScannerBtn) closeQrScannerBtn.addEventListener("click", closeQrScannerModal);
-    if (qrScannerModal) {
-      qrScannerModal.addEventListener("click", (e) => {
-        if (e.target === qrScannerModal) closeQrScannerModal();
-      });
-    }
-    window.addEventListener("keydown", (e) => {
-      if (e.key === "Escape" && qrScannerModal && qrScannerModal.classList.contains("is-open")) {
-        resetUsbScannerBuffer();
-        closeQrScannerModal();
+    async function unlockScanner() {
+      const passcode = scannerPassInput ? scannerPassInput.value.trim() : "";
+      if (!passcode) {
+        if (scannerAuthError) scannerAuthError.textContent = "Please enter the scanner passcode.";
         return;
       }
-      handleUsbScannerKeydown(e);
-    });
+      if (scannerUnlockBtn) scannerUnlockBtn.disabled = true;
+      if (scannerAuthError) scannerAuthError.textContent = "";
+      try {
+        const res = await fetch("/api/scanner/auth", {
+          method: "POST",
+          credentials: "same-origin",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ passcode })
+        });
+        let data = null;
+        try { data = await res.json(); } catch (_) {}
+        if (res.ok && data && data.success && data.authorized) {
+          if (scannerPassInput) scannerPassInput.value = "";
+          showScannerLive();
+          loadSelectedCustomerContext(false);
+          startQrCamera();
+        } else {
+          if (scannerAuthError) scannerAuthError.textContent = (data && data.message) || "Invalid scanner passcode.";
+        }
+      } catch (_) {
+        if (scannerAuthError) scannerAuthError.textContent = "Network error. Please try again.";
+      } finally {
+        if (scannerUnlockBtn) scannerUnlockBtn.disabled = false;
+      }
+    }
+
+    async function initScannerSession() {
+      try {
+        const res = await fetch("/api/scanner/session", { credentials: "same-origin" });
+        const data = await res.json();
+        if (res.ok && data && data.authorized) {
+          showScannerLive();
+          loadSelectedCustomerContext(Boolean(data.adminAuthorized));
+          startQrCamera();
+          return;
+        }
+      } catch (_) {}
+      showScannerAuth("");
+    }
+
+    if (scannerUnlockBtn) scannerUnlockBtn.addEventListener("click", unlockScanner);
+    if (scannerPassInput) {
+      scannerPassInput.addEventListener("keydown", (e) => {
+        if (e.key === "Enter") unlockScanner();
+      });
+    }
+    if (restartScannerBtn) {
+      restartScannerBtn.addEventListener("click", () => {
+        resetUsbScannerBuffer();
+        startQrCamera();
+      });
+    }
+    window.addEventListener("keydown", handleUsbScannerKeydown);
     document.addEventListener("visibilitychange", () => {
       if (document.hidden && qrMediaStream) stopQrCamera();
     });
     window.addEventListener("pagehide", stopQrCamera);
 
-    checkAuth();
+    initScannerSession();
   </script>
 </body>
 </html>`;
 
   res.writeHead(200, {
     "Content-Type": "text/html; charset=utf-8",
+    "Cache-Control": "no-store",
     "X-Content-Type-Options": "nosniff"
   });
-  res.end(adminHtml);
+  res.end(scannerHtml);
 }
 
 // Main HTTP Request Handler
@@ -3429,8 +3772,8 @@ async function authenticateAndVerifyQrAdminRequest(req, res) {
     sendJson(res, 403, { success: false, message: "Cross-origin admin requests are not allowed." });
     return null;
   }
-  if (!(await checkAdminAuth(req))) {
-    sendJson(res, 401, { success: false, message: "Unauthorized. Admin authentication required." });
+  if (!(await checkAdminAuth(req)) && !(await checkScannerAuth(req))) {
+    sendJson(res, 401, { success: false, message: "Unauthorized. Admin or scanner authorization required." });
     return null;
   }
   let body;
@@ -3473,6 +3816,75 @@ async function authenticateAndVerifyQrAdminRequest(req, res) {
   }
   return { ...verified, expectedCustomerId, expectedClaimId };
 }
+
+  // -------------------------------------------------------------------------
+  // 7c-2. SCANNER AUTH APIs: POST /api/scanner/auth, POST /api/scanner/logout, GET /api/scanner/session
+  // -------------------------------------------------------------------------
+  if (pathname === "/api/scanner/session" && method === "GET") {
+    const adminAuthorized = await checkAdminAuth(req);
+    const scannerAuthorized = await checkScannerAuth(req);
+    return sendJson(res, 200, {
+      success: true,
+      authorized: adminAuthorized || scannerAuthorized,
+      adminAuthorized,
+      scannerAuthorized
+    }, { "Cache-Control": "no-store" });
+  }
+
+  if (pathname === "/api/scanner/auth" && method === "POST") {
+    try {
+      const configuredPasscode = getValidatedScannerPasscode();
+      if (!configuredPasscode) {
+        return sendJson(res, 503, {
+          success: false,
+          message: "Scanner authorization is not configured on this server."
+        });
+      }
+      if (!getConfiguredQrSecret()) {
+        return sendJson(res, 503, {
+          success: false,
+          message: "Scanner session service is temporarily unavailable."
+        });
+      }
+      if (!isSameOriginRequest(req)) {
+        return sendJson(res, 403, { success: false, message: "Cross-origin scanner authorization is not allowed." });
+      }
+      const body = await parseJsonBody(req);
+      const rawInput = body && typeof body.passcode === "string"
+        ? body.passcode
+        : (body && typeof body.password === "string" ? body.password : "");
+      const inputHash = crypto.createHash("sha256").update(rawInput).digest();
+      const expectedHash = crypto.createHash("sha256").update(configuredPasscode).digest();
+      if (!rawInput || !crypto.timingSafeEqual(inputHash, expectedHash)) {
+        return sendJson(res, 401, { success: false, message: "Invalid scanner passcode." });
+      }
+      const expiresAtMs = Date.now() + SCANNER_SESSION_TTL_MS;
+      const sessionToken = createScannerSessionToken(expiresAtMs);
+      if (!sessionToken) {
+        return sendJson(res, 503, { success: false, message: "Scanner session service is temporarily unavailable." });
+      }
+      return sendJson(res, 200, {
+        success: true,
+        authorized: true,
+        expiresAt: new Date(expiresAtMs).toISOString()
+      }, {
+        "Set-Cookie": scannerSessionCookie(sessionToken, Math.floor(SCANNER_SESSION_TTL_MS / 1000), req),
+        "Cache-Control": "no-store"
+      });
+    } catch (_) {
+      return sendJson(res, 400, { success: false, message: "Invalid scanner authorization request." });
+    }
+  }
+
+  if (pathname === "/api/scanner/logout" && method === "POST") {
+    if (!isSameOriginRequest(req)) {
+      return sendJson(res, 403, { success: false, message: "Cross-origin scanner logout is not allowed." });
+    }
+    return sendJson(res, 200, { success: true, authorized: false }, {
+      "Set-Cookie": scannerSessionCookie("", 0, req),
+      "Cache-Control": "no-store"
+    });
+  }
 
   // -------------------------------------------------------------------------
   // 7d. ADMIN API: POST /api/admin/offers/qr/preview
@@ -3709,10 +4121,14 @@ async function authenticateAndVerifyQrAdminRequest(req, res) {
   }
 
   // -------------------------------------------------------------------------
-  // 10. ADMIN DASHBOARD: GET /admin/game-analytics
+  // 10. ADMIN DASHBOARD & QR SCANNER: GET /admin/game-analytics, GET /admin/scanner
   // -------------------------------------------------------------------------
   if ((pathname === "/admin/game-analytics" || pathname === "/admin/game-analytics/") && method === "GET") {
     return serveAdminDashboardHtml(res);
+  }
+
+  if ((pathname === "/admin/scanner" || pathname === "/admin/scanner/") && method === "GET") {
+    return serveAdminScannerHtml(res);
   }
 
   // -------------------------------------------------------------------------

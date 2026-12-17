@@ -8,6 +8,10 @@
     {
       "source": "/admin/game-analytics",
       "destination": "/api/index.js"
+    },
+    {
+      "source": "/admin/scanner",
+      "destination": "/api/index.js"
     }
   ]
 }

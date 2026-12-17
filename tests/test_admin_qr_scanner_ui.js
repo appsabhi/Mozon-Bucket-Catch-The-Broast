@@ -9,8 +9,10 @@ process.env.NODE_ENV = "test";
 process.env.SERVERLESS = "1";
 process.env.QR_SIGNING_SECRET = "test-qr-signing-secret-32-chars-minimum";
 process.env.ADMIN_PASSWORD = "test-admin-password-secure";
+process.env.SCANNER_PASSCODE = "test-scanner-pass-2026";
 
-// Stub db.js with minimal no-op mock so server.js loads without touching production DB
+const adminSessions = new Map();
+// Stub db.js with minimal in-memory mock for admin_sessions so server.js loads without touching production DB
 const dbPath = require.resolve("../db");
 require.cache[dbPath] = {
   id: dbPath,
@@ -18,8 +20,20 @@ require.cache[dbPath] = {
   loaded: true,
   exports: {
     init: async () => {},
-    query: async () => [],
-    queryOne: async () => null,
+    query: async (sql, params = []) => {
+      if (String(sql).includes("INSERT INTO admin_sessions")) {
+        adminSessions.set(params[0], { token_hash: params[0], expires_at: params[1] });
+      } else if (String(sql).includes("DELETE FROM admin_sessions")) {
+        adminSessions.delete(params[0]);
+      }
+      return [];
+    },
+    queryOne: async (sql, params = []) => {
+      if (String(sql).includes("FROM admin_sessions")) {
+        return adminSessions.get(params[0]) || null;
+      }
+      return null;
+    },
     transaction: async (cb) => cb({ query: async () => [], queryOne: async () => null }),
     isNeon: () => true,
     getActiveEngine: () => "mock-postgresql"
@@ -28,19 +42,37 @@ require.cache[dbPath] = {
 
 const server = require("../server");
 
-function fetchAdminHtml() {
+function requestRoute({ method = "GET", path = "/", headers = {}, body = null }) {
   return new Promise((resolve, reject) => {
     const srv = http.createServer((req, res) => server.handleRequest(req, res));
     srv.listen(0, "127.0.0.1", () => {
       const { port } = srv.address();
-      http.get(`http://127.0.0.1:${port}/admin/game-analytics`, (res) => {
+      const payload = body ? JSON.stringify(body) : null;
+      const req = http.request({
+        hostname: "127.0.0.1",
+        port,
+        path,
+        method,
+        headers: {
+          Host: `127.0.0.1:${port}`,
+          ...(payload ? {
+            Origin: `http://127.0.0.1:${port}`,
+            "Content-Type": "application/json",
+            "Content-Length": Buffer.byteLength(payload)
+          } : {}),
+          ...headers
+        }
+      }, (res) => {
         let html = "";
         res.on("data", (c) => { html += c; });
         res.on("end", () => {
           srv.close();
-          resolve({ status: res.statusCode, html });
+          resolve({ status: res.statusCode, headers: res.headers, html });
         });
-      }).on("error", (err) => { srv.close(); reject(err); });
+      });
+      req.on("error", (err) => { srv.close(); reject(err); });
+      if (payload) req.write(payload);
+      req.end();
     });
   });
 }
@@ -54,35 +86,126 @@ function test(name, fn) {
 
 (async () => {
   await server.dbReadyPromise;
-  const { status, html } = await fetchAdminHtml();
-  assert.equal(status, 200);
+  const dashRes = await requestRoute({ path: "/admin/game-analytics" });
+  assert.equal(dashRes.status, 200);
+  const dashHtml = dashRes.html;
 
-  console.log("Admin Dashboard QR Scanner UI");
+  console.log("Admin Dashboard & /admin/scanner QR Scanner UI");
 
-  test("common SCAN CUSTOMER QR button is removed and per-row SCAN QR button is rendered", () => {
-    assert.ok(!html.includes('id="open-qr-scanner-btn"'));
-    assert.ok(!html.includes("SCAN CUSTOMER QR"));
-    assert.ok(!html.includes("data-claim-customer"));
-    assert.ok(html.includes('class="claim-btn qr-row-scan-btn"'));
-    assert.ok(html.includes('data-scan-customer='));
-    assert.ok(html.includes("SCAN QR"));
-    assert.ok(html.includes('id="qr-scanner-modal"'));
-    assert.ok(html.includes('id="qr-video"'));
-    assert.ok(html.includes('id="close-qr-scanner-btn"'));
-    assert.ok(!html.includes('id="qr-manual-form"'));
-    assert.ok(!html.includes('id="qr-manual-input"'));
-    assert.ok(!html.includes('id="qr-preview-card"'));
+  test("main dashboard removes all SCAN QR buttons and scanning functionality", () => {
+    assert.ok(!dashHtml.includes('id="open-qr-scanner-btn"'));
+    assert.ok(!dashHtml.includes("SCAN CUSTOMER QR"));
+    assert.ok(!dashHtml.includes("data-claim-customer"));
+    assert.ok(!dashHtml.includes('id="qr-scanner-modal"'));
+    assert.ok(!dashHtml.includes("startQrCamera"));
+    assert.ok(!dashHtml.includes("handleUsbScannerKeydown"));
+    assert.ok(!dashHtml.includes("qr-row-scan-btn"));
+    assert.ok(!dashHtml.includes("data-scan-customer"));
+    assert.ok(!dashHtml.includes("data-scan-claim"));
+    assert.ok(!dashHtml.includes("SCAN QR"));
+    assert.ok(!dashHtml.includes("/admin/scanner"));
+    const dashScripts = [...dashHtml.matchAll(/<script(?:\s[^>]*)?>([\s\S]*?)<\/script>/g)];
+    const dashInline = dashScripts.map((m) => m[1]).find((s) => s.includes("loadCustomerOffers"));
+    assert.ok(dashInline, "Expected inline admin dashboard script");
+    new Function(dashInline);
   });
 
-  test("embedded admin dashboard <script> has valid JavaScript syntax", () => {
+  const directScannerRes = await requestRoute({ path: "/admin/scanner?customerId=42&claimId=99" });
+  test("direct GET /admin/scanner without admin dashboard login returns 200", () => {
+    assert.equal(directScannerRes.status, 200);
+    assert.equal(directScannerRes.headers["cache-control"], "no-store");
+    assert.ok(directScannerRes.html.includes('id="scanner-auth-card"'));
+    assert.ok(directScannerRes.html.includes('id="qr-video"'));
+  });
+
+  const unauthSessionRes = await requestRoute({ path: "/api/scanner/session" });
+  test("unauthenticated GET /api/scanner/session reports authorized: false", () => {
+    assert.equal(unauthSessionRes.status, 200);
+    const parsed = JSON.parse(unauthSessionRes.html);
+    assert.equal(parsed.authorized, false);
+  });
+
+  const badScannerAuthRes = await requestRoute({
+    method: "POST",
+    path: "/api/scanner/auth",
+    body: { passcode: "wrong-passcode" }
+  });
+  test("POST /api/scanner/auth rejects invalid passcode with 401", () => {
+    assert.equal(badScannerAuthRes.status, 401);
+  });
+
+  const unauthQrPreviewRes = await requestRoute({
+    method: "POST",
+    path: "/api/admin/offers/qr/preview",
+    body: { qrToken: "mozon1.abc.def" }
+  });
+  test("POST /api/admin/offers/qr/preview without auth still returns 401", () => {
+    assert.equal(unauthQrPreviewRes.status, 401);
+  });
+
+  const goodScannerAuthRes = await requestRoute({
+    method: "POST",
+    path: "/api/scanner/auth",
+    body: { passcode: process.env.SCANNER_PASSCODE }
+  });
+  assert.equal(goodScannerAuthRes.status, 200);
+  const scannerCookies = goodScannerAuthRes.headers["set-cookie"] || [];
+  const scannerCookie = scannerCookies.map((c) => c.split(";")[0]).find((c) => c.startsWith("soofi_scanner_session="));
+  assert.ok(scannerCookie, "Expected soofi_scanner_session cookie");
+
+  const scannerCustomersRes = await requestRoute({
+    path: "/api/admin/offers/customers",
+    headers: { Cookie: scannerCookie }
+  });
+  test("scanner session cookie cannot access main admin dashboard APIs (returns 401)", () => {
+    assert.equal(scannerCustomersRes.status, 401);
+  });
+
+  const scannerQrPreviewRes = await requestRoute({
+    method: "POST",
+    path: "/api/admin/offers/qr/preview",
+    headers: { Cookie: scannerCookie },
+    body: { qrToken: "mozon1.invalid.token" }
+  });
+  test("scanner session cookie authorizes QR preview endpoint (passes 401 gate)", () => {
+    assert.equal(scannerQrPreviewRes.status, 400);
+  });
+
+  const scannerLogoutRes = await requestRoute({
+    method: "POST",
+    path: "/api/scanner/logout",
+    headers: { Cookie: scannerCookie },
+    body: {}
+  });
+  test("POST /api/scanner/logout clears scanner session cookie", () => {
+    assert.equal(scannerLogoutRes.status, 200);
+    const cleared = (scannerLogoutRes.headers["set-cookie"] || []).join(";");
+    assert.ok(cleared.includes("soofi_scanner_session=;") || cleared.includes("Max-Age=0"));
+  });
+
+  const html = directScannerRes.html;
+
+  test("/admin/scanner renders camera, preview card, scanner auth card, and valid JS", () => {
+    assert.ok(html.includes("MOZON QR Scanner"));
+    assert.ok(html.includes('href="/admin/game-analytics"'));
+    assert.ok(html.includes('id="scanner-auth-card"'));
+    assert.ok(html.includes('id="scanner-pass-input"'));
+    assert.ok(html.includes('id="scanner-unlock-btn"'));
+    assert.ok(!html.includes('id="lock-scanner-btn"'));
+    assert.ok(!html.includes("Enter the staff scanner passcode to authorize QR verification and offer redemption."));
+    assert.ok(html.includes('id="qr-video"'));
+    assert.ok(html.includes('id="qr-preview-card"'));
+    assert.ok(html.includes('id="preview-customer-name"'));
+    assert.ok(html.includes('id="preview-offer-title"'));
+    assert.ok(!html.includes('id="qr-manual-form"'));
+    assert.ok(!html.includes('id="qr-manual-input"'));
     const scripts = [...html.matchAll(/<script(?:\s[^>]*)?>([\s\S]*?)<\/script>/g)];
-    const inlineScript = scripts.map((m) => m[1]).find((s) => s.includes("openQrScannerForCustomer"));
-    assert.ok(inlineScript, "Expected inline admin dashboard script");
-    // Throws SyntaxError if any template literal escaping or JS syntax is broken
+    const inlineScript = scripts.map((m) => m[1]).find((s) => s.includes("previewQrToken"));
+    assert.ok(inlineScript, "Expected inline admin scanner script");
     new Function(inlineScript);
   });
 
-  test("scanner stops camera tracks on close, detection, visibilitychange, and pagehide", () => {
+  test("scanner stops camera tracks on detection, visibilitychange, and pagehide", () => {
     assert.ok(html.includes("track.stop()"));
     assert.ok(html.includes("stopQrCamera();"));
     assert.ok(html.includes('document.addEventListener("visibilitychange"'));
@@ -109,13 +232,11 @@ function test(name, fn) {
     assert.ok(html.includes("ALREADY REDEEMED"));
     assert.ok(html.includes("showQrSuccessPopup(data.claim)"));
     assert.ok(html.includes("showQrAlreadyRedeemedPopup(data.claim)"));
-    assert.ok(html.includes("loadCustomerOffers();"));
-    assert.ok(html.includes("loadOverview();"));
   });
 
   test("scanner distinguishes insecure HTTP, unsupported browser, permission denied, missing camera, and init failure with USB scanner guidance", () => {
     assert.ok(html.includes("window.isSecureContext === false"));
-    assert.ok(html.includes("Camera scanning requires a secure HTTPS connection. Open this dashboard using its HTTPS address, or use a wired USB QR scanner."));
+    assert.ok(html.includes("Camera scanning requires a secure HTTPS connection. Open this page using its HTTPS address, or use a wired USB QR scanner."));
     assert.ok(html.includes("Ready for wired USB QR scanner."));
     assert.ok(html.includes("NotFoundError"));
     assert.ok(html.includes("SecurityError"));
@@ -125,7 +246,7 @@ function test(name, fn) {
   await (async () => {
     const vm = require("node:vm");
     const scripts = [...html.matchAll(/<script(?:\s[^>]*)?>([\s\S]*?)<\/script>/g)];
-    const inlineScript = scripts.map((m) => m[1]).find((s) => s.includes("openQrScannerForCustomer"));
+    const inlineScript = scripts.map((m) => m[1]).find((s) => s.includes("previewQrToken"));
 
     const windowListeners = {};
     const elements = {};
@@ -176,18 +297,25 @@ function test(name, fn) {
       Date: FakeDate,
       setTimeout: (fn) => { return 1; },
       clearTimeout: () => {},
+      URLSearchParams,
       document: {
         activeElement: { tagName: "BODY" },
         hidden: false,
         getElementById: (id) => makeEl(id),
         addEventListener: () => {},
+        createElement: (tag) => ({ tagName: tag, textContent: "" }),
+        createTextNode: (text) => ({ textContent: text }),
         querySelector: () => null,
         querySelectorAll: () => []
       },
       navigator: {}, // Simulates desktop browser without webcam / mediaDevices
       window: {
         isSecureContext: true,
-        location: { origin: "http://127.0.0.1:3000", href: "http://127.0.0.1:3000/admin/game-analytics" },
+        location: {
+          origin: "http://127.0.0.1:3000",
+          href: "http://127.0.0.1:3000/admin/scanner?customerId=42&claimId=99",
+          search: "?customerId=42&claimId=99"
+        },
         addEventListener: (evt, fn) => {
           windowListeners[evt] = windowListeners[evt] || [];
           windowListeners[evt].push(fn);
@@ -203,6 +331,13 @@ function test(name, fn) {
       },
       fetch: async (url, opts) => {
         fetchCalls.push({ url, opts });
+        if (url === "/api/scanner/session") {
+          return {
+            ok: true,
+            status: 200,
+            json: async () => ({ success: true, authorized: true, scannerAuthorized: true, adminAuthorized: false })
+          };
+        }
         if (url === "/api/admin/overview") {
           return { ok: true, status: 200, json: async () => ({ success: true, totals: {}, summary: {}, recentSessions: [], leaderboard: [] }) };
         }
@@ -251,7 +386,6 @@ function test(name, fn) {
     sandbox.window.navigator = sandbox.navigator;
 
     vm.runInNewContext(inlineScript, sandbox);
-    // Allow initial loadDashboardData() promises to settle
     await new Promise((r) => setTimeout(r, 20));
 
     function sendKey(key, deltaMs = 10) {
@@ -267,10 +401,6 @@ function test(name, fn) {
       for (const fn of windowListeners.keydown || []) fn(evt);
       return defaultPrevented;
     }
-
-    // Open modal for customer 42 (no webcam on desktop)
-    sandbox.openQrScannerForCustomer(42);
-    await new Promise((r) => setTimeout(r, 10));
 
     test("desktop without webcam shows USB QR scanner ready status", () => {
       const statusText = makeEl("qr-scanner-status").textContent;
@@ -294,7 +424,7 @@ function test(name, fn) {
     const enterPrevented = sendKey("Enter", 8);
     await new Promise((r) => setTimeout(r, 20));
 
-    test("USB HID scanner rapid keystrokes + Enter submits full token to preview with expectedCustomerId & expectedClaimId", () => {
+    test("USB HID scanner rapid keystrokes + Enter submits full token to preview with expectedCustomerId & expectedClaimId and populates details", () => {
       assert.equal(enterPrevented, true);
       const previews = fetchCalls.filter((c) => c.url === "/api/admin/offers/qr/preview");
       assert.equal(previews.length, 1);
@@ -302,6 +432,9 @@ function test(name, fn) {
       assert.equal(sent.qrToken, validToken);
       assert.equal(sent.expectedCustomerId, 42);
       assert.equal(sent.expectedClaimId, 99);
+      assert.equal(makeEl("qr-preview-card").hidden, false);
+      assert.equal(makeEl("preview-customer-name").textContent, "Aisha");
+      assert.equal(makeEl("preview-offer-title").textContent, "5% OFF");
       assert.equal(confirmCalls.length, 1, "Explicit admin confirmation must still be required");
     });
 
