@@ -1194,10 +1194,23 @@ function serveAdminDashboardHtml(res) {
       loadTop10();
     }
 
+    function getSafeAdminNextUrl() {
+      try {
+        const nextVal = new URLSearchParams(window.location.search || "").get("next") || "";
+        if (nextVal.startsWith("/admin/scanner")) return nextVal;
+      } catch (_) {}
+      return "";
+    }
+
     async function checkAuth() {
       try {
         const res = await fetch("/api/admin/session", { credentials: "same-origin", cache: "no-store" });
         if (res.ok) {
+          const nextUrl = getSafeAdminNextUrl();
+          if (nextUrl) {
+            window.location.href = nextUrl;
+            return;
+          }
           showDashboard();
           loadDashboardData();
         } else if (res.status === 503) {
@@ -1250,6 +1263,11 @@ function serveAdminDashboardHtml(res) {
         try { data = await res.json(); } catch (_) {}
         if (res.ok && data && data.success) {
           passInput.value = "";
+          const nextUrl = getSafeAdminNextUrl();
+          if (nextUrl) {
+            window.location.href = nextUrl;
+            return;
+          }
           showDashboard();
           loadDashboardData();
         } else if (res.status === 401) {
@@ -1883,14 +1901,14 @@ function serveAdminScannerHtml(res) {
         </div>
       </div>
       <div class="header-actions">
-        <a href="/admin/game-analytics" class="btn">← Back to Dashboard</a>
+        <a href="/admin/game-analytics" class="btn">Go to Dashboard</a>
       </div>
     </header>
 
     <section id="scanner-auth-card" class="scanner-auth-card" hidden>
-      <h2>Scanner Authorization</h2>
-      <input type="password" id="scanner-pass-input" class="scanner-pass-input" placeholder="Enter scanner passcode..." autocomplete="current-password">
-      <button type="button" id="scanner-unlock-btn" class="scanner-unlock-btn">UNLOCK SCANNER</button>
+      <h2>Admin Sign In</h2>
+      <input type="password" id="scanner-pass-input" class="scanner-pass-input" placeholder="Enter admin password..." autocomplete="current-password">
+      <button type="button" id="scanner-unlock-btn" class="scanner-unlock-btn">ACCESS SCANNER</button>
       <div id="scanner-auth-error" class="scanner-auth-error" role="alert"></div>
     </section>
 
@@ -1986,7 +2004,7 @@ function serveAdminScannerHtml(res) {
       const res = await fetch(url, { ...options, credentials: "same-origin" });
       if (res.status === 401) {
         stopQrCamera();
-        showScannerAuth("Scanner authorization required. Enter the scanner passcode to continue.");
+        showScannerAuth("Admin sign-in required. Enter your admin password to continue.");
         throw new Error("unauthorized");
       }
       return res;
@@ -2323,29 +2341,29 @@ function serveAdminScannerHtml(res) {
     }
 
     async function unlockScanner() {
-      const passcode = scannerPassInput ? scannerPassInput.value.trim() : "";
-      if (!passcode) {
-        if (scannerAuthError) scannerAuthError.textContent = "Please enter the scanner passcode.";
+      const password = scannerPassInput ? scannerPassInput.value.trim() : "";
+      if (!password) {
+        if (scannerAuthError) scannerAuthError.textContent = "Please enter the admin password.";
         return;
       }
       if (scannerUnlockBtn) scannerUnlockBtn.disabled = true;
       if (scannerAuthError) scannerAuthError.textContent = "";
       try {
-        const res = await fetch("/api/scanner/auth", {
+        const res = await fetch("/api/admin/login", {
           method: "POST",
           credentials: "same-origin",
           headers: { "Content-Type": "application/json" },
-          body: JSON.stringify({ passcode })
+          body: JSON.stringify({ password })
         });
         let data = null;
         try { data = await res.json(); } catch (_) {}
-        if (res.ok && data && data.success && data.authorized) {
+        if (res.ok && data && data.success) {
           if (scannerPassInput) scannerPassInput.value = "";
           showScannerLive();
-          loadSelectedCustomerContext(false);
+          loadSelectedCustomerContext(true);
           startQrCamera();
         } else {
-          if (scannerAuthError) scannerAuthError.textContent = (data && data.message) || "Invalid scanner passcode.";
+          if (scannerAuthError) scannerAuthError.textContent = (data && data.message) || "Invalid admin password.";
         }
       } catch (_) {
         if (scannerAuthError) scannerAuthError.textContent = "Network error. Please try again.";

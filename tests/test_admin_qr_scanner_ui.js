@@ -106,17 +106,21 @@ function test(name, fn) {
     assert.ok(dashHtml.includes('id="scan-me-nav-btn"'));
     assert.ok(dashHtml.includes('href="/admin/scanner"'));
     assert.ok(dashHtml.includes("SCAN ME"));
+    assert.ok(dashHtml.includes("getSafeAdminNextUrl"));
     const dashScripts = [...dashHtml.matchAll(/<script(?:\s[^>]*)?>([\s\S]*?)<\/script>/g)];
     const dashInline = dashScripts.map((m) => m[1]).find((s) => s.includes("loadCustomerOffers"));
     assert.ok(dashInline, "Expected inline admin dashboard script");
     new Function(dashInline);
   });
 
-  const directScannerRes = await requestRoute({ path: "/admin/scanner?customerId=42&claimId=99" });
-  test("direct GET /admin/scanner without admin dashboard login returns 200", () => {
+  const directScannerRes = await requestRoute({
+    path: "/admin/scanner?customerId=42&claimId=99"
+  });
+  test("GET /admin/scanner opens scanner page directly with admin sign-in card", () => {
     assert.equal(directScannerRes.status, 200);
     assert.equal(directScannerRes.headers["cache-control"], "no-store");
     assert.ok(directScannerRes.html.includes('id="scanner-auth-card"'));
+    assert.ok(directScannerRes.html.includes("/api/admin/login"));
     assert.ok(directScannerRes.html.includes('id="qr-video"'));
   });
 
