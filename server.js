@@ -2036,6 +2036,10 @@ function serveAdminScannerHtml(res) {
       qrPreviewCard.hidden = false;
     }
 
+    function hideQrPreviewDetails() {
+      if (qrPreviewCard) qrPreviewCard.hidden = true;
+    }
+
     function formatQrClaimDetails(c, statusLabel) {
       const customerName = c.customerName || "Customer";
       const offerTitle = c.offerTitle || (c.offer && (c.offer.highlight || c.offer.title)) || "-";
@@ -2124,6 +2128,7 @@ function serveAdminScannerHtml(res) {
         } else {
           setQrStatus("Offer successfully redeemed!", "success");
           await showQrSuccessPopup(data.claim);
+          hideQrPreviewDetails();
         }
       } catch (err) {
         if (err && err.message === "unauthorized") return;
@@ -2368,6 +2373,7 @@ function serveAdminScannerHtml(res) {
     if (restartScannerBtn) {
       restartScannerBtn.addEventListener("click", () => {
         resetUsbScannerBuffer();
+        hideQrPreviewDetails();
         startQrCamera();
       });
     }

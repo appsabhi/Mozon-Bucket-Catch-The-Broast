@@ -231,6 +231,7 @@ function test(name, fn) {
     assert.ok(html.includes("OFFER SUCCESSFULLY REDEEMED"));
     assert.ok(html.includes("ALREADY REDEEMED"));
     assert.ok(html.includes("showQrSuccessPopup(data.claim)"));
+    assert.ok(html.includes("hideQrPreviewDetails()"));
     assert.ok(html.includes("showQrAlreadyRedeemedPopup(data.claim)"));
   });
 
