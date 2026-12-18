@@ -1064,6 +1064,7 @@ function serveAdminDashboardHtml(res) {
         </div>
       </div>
       <div class="header-actions">
+        <a id="scan-me-nav-btn" href="/admin/scanner" class="btn btn-gold" style="display: none; text-decoration: none;">SCAN ME</a>
         <button id="logout-btn" class="btn btn-outline" style="display: none;">Log Out</button>
       </div>
     </header>
@@ -1169,6 +1170,7 @@ function serveAdminDashboardHtml(res) {
     const passInput = document.getElementById("admin-pass-input");
     const loginBtn = document.getElementById("admin-login-btn");
     const loginError = document.getElementById("login-error");
+    const scanMeBtn = document.getElementById("scan-me-nav-btn");
 
     // Wrapper for admin-only APIs: a 401 means the session expired or was revoked.
     async function adminFetch(url, options = {}) {
@@ -1218,6 +1220,7 @@ function serveAdminDashboardHtml(res) {
       loginSection.style.display = "flex";
       dashboardSection.style.display = "none";
       logoutBtn.style.display = "none";
+      if (scanMeBtn) scanMeBtn.style.display = "none";
       loginError.style.display = "none";
       if (popup) adminPopup(popup.kind, popup);
     }
@@ -1226,6 +1229,7 @@ function serveAdminDashboardHtml(res) {
       loginSection.style.display = "none";
       dashboardSection.style.display = "block";
       logoutBtn.style.display = "inline-flex";
+      if (scanMeBtn) scanMeBtn.style.display = "inline-flex";
       loginError.style.display = "none";
     }
 

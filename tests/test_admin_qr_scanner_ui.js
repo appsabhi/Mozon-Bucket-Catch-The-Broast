@@ -103,7 +103,9 @@ function test(name, fn) {
     assert.ok(!dashHtml.includes("data-scan-customer"));
     assert.ok(!dashHtml.includes("data-scan-claim"));
     assert.ok(!dashHtml.includes("SCAN QR"));
-    assert.ok(!dashHtml.includes("/admin/scanner"));
+    assert.ok(dashHtml.includes('id="scan-me-nav-btn"'));
+    assert.ok(dashHtml.includes('href="/admin/scanner"'));
+    assert.ok(dashHtml.includes("SCAN ME"));
     const dashScripts = [...dashHtml.matchAll(/<script(?:\s[^>]*)?>([\s\S]*?)<\/script>/g)];
     const dashInline = dashScripts.map((m) => m[1]).find((s) => s.includes("loadCustomerOffers"));
     assert.ok(dashInline, "Expected inline admin dashboard script");
