@@ -1082,7 +1082,7 @@ function serveAdminDashboardHtml(res) {
     <!-- Protected Dashboard View -->
     <div id="dashboard-section" class="dashboard-view">
       <!-- 1. Overview Metrics Cards -->
-      <div class="metrics-grid" id="metrics-cards">
+      <div class="metrics-grid" id="metrics-cards" hidden style="display: none;">
         <div class="metric-card"><div class="metric-label">Offers Claimed</div><div class="metric-val" id="metric-claims" style="color: var(--gold-500);">-</div><div class="metric-sub">Score 100+ verified</div></div>
         <div class="metric-card"><div class="metric-label">Unique Players</div><div class="metric-val" id="metric-players">-</div><div class="metric-sub">Verified &amp; active players</div></div>
         <div class="metric-card"><div class="metric-label">Page Visits</div><div class="metric-val" id="metric-visits">-</div><div class="metric-sub">Total impressions</div></div>
